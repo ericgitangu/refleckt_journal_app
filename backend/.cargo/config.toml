@@ -20,3 +20,8 @@ rustflags = [
 AWS_LC_SYS_STATIC = "1"
 AWS_LC_SYS_VENDORED = "1"
 RUSTSEC_IGNORE = "1"
+
+# When updating lockfiles, prefer versions that still build with the pinned
+# toolchain in rust-toolchain.toml.
+[resolver]
+incompatible-rust-versions = "fallback"
