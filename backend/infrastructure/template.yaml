@@ -17,6 +17,16 @@ Parameters:
     NoEcho: true
     Description: Secret used to sign JWT tokens
 
+  CognitoUserPoolId:
+    Type: String
+    Default: ''
+    Description: >-
+      Cognito user pool used for sign-in, if any. When set, deleting an account
+      also removes the matching Cognito user. Leave empty for Google-only sign-in.
+
+Conditions:
+  HasCognitoUserPool: !Not [!Equals [!Ref CognitoUserPoolId, '']]
+
 Globals:
   Function:
     Timeout: 30
@@ -242,6 +252,53 @@ Resources:
               detail-type:
                 - EntryCreated
                 - EntryUpdated
+
+  # Erases the caller's account. Kept separate so that only this function can
+  # delete across every table, and it can do nothing but query and delete.
+  AccountFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../account-service/target/lambda/journal-account-service/
+      Handler: bootstrap
+      # API Gateway gives up after 29 seconds. Deletion is safe to retry.
+      Timeout: 29
+      Environment:
+        Variables:
+          COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource:
+                - !Sub ${EntriesTable.Arn}/index/UserIndex
+                - !Sub ${InsightsTable.Arn}/index/UserIndex
+                - !Sub ${CategoriesTable.Arn}/index/UserIndex
+                - !GetAtt SettingsTable.Arn
+                - !GetAtt GamificationTable.Arn
+            - Effect: Allow
+              Action: dynamodb:DeleteItem
+              Resource:
+                - !GetAtt EntriesTable.Arn
+                - !GetAtt InsightsTable.Arn
+                - !GetAtt CategoriesTable.Arn
+                - !GetAtt SettingsTable.Arn
+                - !GetAtt GamificationTable.Arn
+        - !If
+          - HasCognitoUserPool
+          - Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:ListUsers
+                  - cognito-idp:AdminDeleteUser
+                Resource: !Sub arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${CognitoUserPoolId}
+          - !Ref AWS::NoValue
+      Events:
+        DeleteAccount:
+          Type: Api
+          Properties:
+            RestApiId: !Ref JournalApi
+            Path: /account
+            Method: delete
 
   AuthorizerFunction:
     Type: AWS::Serverless::Function

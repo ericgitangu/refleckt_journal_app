@@ -451,6 +451,7 @@ build_services() {
         "prompts-service"
         "settings-service"
         "gamification-service"
+        "account-service"
     )
     
     # Add AI service if not skipped

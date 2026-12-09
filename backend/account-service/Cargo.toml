@@ -1,0 +1,19 @@
+[package]
+name = "journal-account-service"
+version = "0.1.0"
+edition = "2021"
+description = "Erases a signed-in user's account and data"
+
+[dependencies]
+journal-common = { path = "../common" }
+aws-config = { version = "=1.5.8", default-features = false, features = ["rustls"] }
+aws-sdk-cognitoidentityprovider = "=1.50.0"
+aws_lambda_events = { version = "0.16.0", features = ["http"] }
+tokio = { version = "1.44.0", features = ["macros", "rt-multi-thread"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+# OpenSSL configuration for cross-compilation
+[dependencies.openssl]
+version = "0.10.71"
+features = ["vendored"]
