@@ -51,8 +51,8 @@ const sections: LegalSection[] = [
     body: (
       <ul>
         <li>
-          You sign in with Google or Amazon Cognito, and their terms apply to
-          your account with them.
+          You sign in with Google, and Google&rsquo;s terms apply to your account
+          with them.
         </li>
         <li>
           You must be old enough to agree to these terms and to consent to the

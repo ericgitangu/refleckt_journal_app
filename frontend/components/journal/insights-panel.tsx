@@ -1,52 +1,27 @@
-import React, { useEffect, useState } from 'react';
-import { getEntryInsights, EntryInsights as InsightsType } from '../../src/services/api';
+import React from 'react';
 import { Skeleton } from "../ui/skeleton";
 
-interface InsightsPanelProps {
-  entryId: string;
-  isLoading?: boolean;
-  insights?: any;
+/** The body of `GET /api/entries/{id}/insights`. Empty fields are omitted. */
+export interface EntryInsightsData {
+  sentiment?: string;
+  sentiment_score?: number;
+  keywords?: string[];
+  suggested_categories?: string[];
+  insights?: string;
+  reflections?: string;
+  provider?: string;
 }
 
-export default function InsightsPanel({ entryId, isLoading: externalLoading }: InsightsPanelProps) {
-  const [insights, setInsights] = useState<InsightsType | null>(null);
-  const [loading, setLoading] = useState(externalLoading !== undefined ? externalLoading : true);
-  const [error, setError] = useState<string | null>(null);
+interface InsightsPanelProps {
+  insights?: EntryInsightsData | null;
+  isLoading?: boolean;
+}
 
-  useEffect(() => {
-    const fetchInsights = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const data = await getEntryInsights(entryId);
-        setInsights(data);
-      } catch (err) {
-        console.error('Failed to fetch insights:', err);
-        setError('Could not load AI insights. The analysis may still be in progress.');
-      } finally {
-        setLoading(false);
-      }
-    };
+const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
-    if (entryId) {
-      fetchInsights();
-    }
-  }, [entryId]);
-
-  if (loading) {
+export default function InsightsPanel({ insights, isLoading }: InsightsPanelProps) {
+  if (isLoading) {
     return <Skeleton className="h-64 w-full" />;
-  }
-
-  if (error) {
-    return (
-      <div className="p-4 bg-yellow-50 rounded-lg border border-yellow-100">
-        <h3 className="text-sm font-medium text-yellow-800">AI Insights</h3>
-        <p className="mt-2 text-sm text-yellow-700">{error}</p>
-        <p className="mt-1 text-xs text-yellow-600">
-          AI analysis is typically available a few moments after saving your entry.
-        </p>
-      </div>
-    );
   }
 
   if (!insights) {
@@ -60,10 +35,18 @@ export default function InsightsPanel({ entryId, isLoading: externalLoading }: I
     );
   }
 
+  const {
+    sentiment = 'neutral',
+    sentiment_score: score,
+    keywords = [],
+    suggested_categories: categories = [],
+    provider,
+  } = insights;
+
   // Determine sentiment color
   const sentimentColor = 
-    insights.sentiment === 'positive' ? 'text-green-700' :
-    insights.sentiment === 'negative' ? 'text-red-700' :
+    sentiment === 'positive' ? 'text-green-700' :
+    sentiment === 'negative' ? 'text-red-700' :
     'text-gray-700';
 
   return (
@@ -75,42 +58,48 @@ export default function InsightsPanel({ entryId, isLoading: externalLoading }: I
         <div>
           <h4 className="text-xs uppercase tracking-wide text-gray-500">Sentiment</h4>
           <p className={`text-sm font-medium mt-1 ${sentimentColor}`}>
-            {insights.sentiment.charAt(0).toUpperCase() + insights.sentiment.slice(1)}
-            <span className="ml-1 text-xs">
-              ({insights.sentimentScore > 0 ? '+' : ''}{insights.sentimentScore.toFixed(2)})
-            </span>
+            {capitalize(sentiment)}
+            {score !== undefined && (
+              <span className="ml-1 text-xs">
+                ({score > 0 ? '+' : ''}{score.toFixed(2)})
+              </span>
+            )}
           </p>
         </div>
 
         {/* Keywords */}
-        <div>
-          <h4 className="text-xs uppercase tracking-wide text-gray-500">Keywords</h4>
-          <div className="flex flex-wrap gap-1 mt-1">
-            {insights.keywords.map((keyword, index) => (
-              <span 
-                key={index}
-                className="px-2 py-0.5 text-xs bg-blue-50 text-blue-700 rounded-full"
-              >
-                {keyword}
-              </span>
-            ))}
+        {keywords.length > 0 && (
+          <div>
+            <h4 className="text-xs uppercase tracking-wide text-gray-500">Keywords</h4>
+            <div className="flex flex-wrap gap-1 mt-1">
+              {keywords.map((keyword, index) => (
+                <span 
+                  key={index}
+                  className="px-2 py-0.5 text-xs bg-blue-50 text-blue-700 rounded-full"
+                >
+                  {keyword}
+                </span>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Suggested Categories */}
-        <div>
-          <h4 className="text-xs uppercase tracking-wide text-gray-500">Suggested Categories</h4>
-          <div className="flex flex-wrap gap-1 mt-1">
-            {insights.suggestedCategories.map((category, index) => (
-              <span 
-                key={index}
-                className="px-2 py-0.5 text-xs bg-purple-50 text-purple-700 rounded-full"
-              >
-                {category}
-              </span>
-            ))}
+        {categories.length > 0 && (
+          <div>
+            <h4 className="text-xs uppercase tracking-wide text-gray-500">Suggested Categories</h4>
+            <div className="flex flex-wrap gap-1 mt-1">
+              {categories.map((category, index) => (
+                <span 
+                  key={index}
+                  className="px-2 py-0.5 text-xs bg-purple-50 text-purple-700 rounded-full"
+                >
+                  {category}
+                </span>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Insights */}
         {insights.insights && (
@@ -129,11 +118,11 @@ export default function InsightsPanel({ entryId, isLoading: externalLoading }: I
         )}
 
         {/* Provider Attribution */}
-        <div className="pt-2 border-t border-gray-100">
-          <p className="text-xs text-gray-400">
-            Analysis by {insights.provider.charAt(0).toUpperCase() + insights.provider.slice(1)}
-          </p>
-        </div>
+        {provider && (
+          <div className="pt-2 border-t border-gray-100">
+            <p className="text-xs text-gray-400">Analysis by {capitalize(provider)}</p>
+          </div>
+        )}
       </div>
     </div>
   );

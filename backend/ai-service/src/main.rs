@@ -69,32 +69,6 @@ struct OpenAIChoice {
     message: OpenAIMessage,
 }
 
-// Anthropic API structures
-#[derive(Serialize)]
-struct AnthropicRequest {
-    model: String,
-    max_tokens: u32,
-    temperature: f32,
-    system: String,
-    messages: Vec<AnthropicMessage>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct AnthropicMessage {
-    role: String,
-    content: String,
-}
-
-#[derive(Deserialize)]
-struct AnthropicResponse {
-    content: Vec<AnthropicContent>,
-}
-
-#[derive(Deserialize)]
-struct AnthropicContent {
-    text: String,
-}
-
 // Get AI provider based on configuration
 fn get_ai_provider() -> AiProvider {
     let provider = env::var("AI_PROVIDER").unwrap_or_else(|_| "openai".to_string());
@@ -214,92 +188,107 @@ async fn analyze_with_openai(entry: &EntryEvent) -> Result<EntryAnalysis, Journa
 }
 
 // Process entry with Anthropic
+const DEFAULT_ANTHROPIC_MODEL: &str = "claude-haiku-5-5";
+
+const ANTHROPIC_SYSTEM_PROMPT: &str = "You are an AI journal assistant that analyzes journal entries. \
+    Give the sentiment, a sentiment score between -1.0 (very negative) and 1.0 (very positive), \
+    5 keywords from the entry, 3 suggested categories, a brief insight about the entry, \
+    and a reflective question to help the writer think deeper.";
+
+/// Body for `POST /v1/messages`. Structured output guarantees the reply is JSON
+/// in this shape; thinking is off because this is a short extraction.
+fn anthropic_request(model: &str, entry: &EntryEvent) -> Value {
+    serde_json::json!({
+        "model": model,
+        "max_tokens": 1000,
+        "thinking": {"type": "disabled"},
+        "output_config": {
+            "effort": "low",
+            "format": {
+                "type": "json_schema",
+                "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["sentiment", "sentiment_score", "keywords",
+                                 "suggested_categories", "insights", "reflections"],
+                    "properties": {
+                        "sentiment": {"type": "string", "enum": ["positive", "negative", "neutral"]},
+                        "sentiment_score": {"type": "number"},
+                        "keywords": {"type": "array", "items": {"type": "string"}},
+                        "suggested_categories": {"type": "array", "items": {"type": "string"}},
+                        "insights": {"type": "string"},
+                        "reflections": {"type": "string"}
+                    }
+                }
+            }
+        },
+        "system": ANTHROPIC_SYSTEM_PROMPT,
+        "messages": [{
+            "role": "user",
+            "content": format!("Title: {}\n\nContent: {}", entry.title, entry.content)
+        }]
+    })
+}
+
+/// The analysis object from a Messages API reply, or why there isn't one.
+fn anthropic_analysis(response: &Value) -> Result<Value, JournalError> {
+    let fail = |why: String| JournalError::ExternalApiError(why);
+
+    if let Some(message) = response["error"]["message"].as_str() {
+        return Err(fail(format!("Anthropic API error: {}", message)));
+    }
+    if let Some(reason @ ("refusal" | "max_tokens")) = response["stop_reason"].as_str() {
+        return Err(fail(format!("Anthropic gave no complete analysis: {}", reason)));
+    }
+    let text = response["content"]
+        .as_array()
+        .and_then(|blocks| blocks.iter().find(|b| b["type"] == "text"))
+        .and_then(|block| block["text"].as_str())
+        .ok_or_else(|| fail("Empty response from Anthropic".into()))?;
+
+    serde_json::from_str(text).map_err(|e| fail(format!("Failed to parse analysis JSON: {}", e)))
+}
+
+/// Strings from a JSON array, without blanks or repeats (DynamoDB string sets
+/// reject both).
+fn string_set(value: &Value) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for item in value.as_array().into_iter().flatten().filter_map(Value::as_str) {
+        if !item.trim().is_empty() && !out.iter().any(|seen| seen == item) {
+            out.push(item.to_string());
+        }
+    }
+    out
+}
+
 async fn analyze_with_anthropic(entry: &EntryEvent) -> Result<EntryAnalysis, JournalError> {
     let api_key = get_anthropic_api_key()?;
-    let client = reqwest::Client::new();
-    
-    // Prepare prompt for analysis
-    let system_prompt = "You are an AI journal assistant that analyzes journal entries. \
-                         Analyze the entry and provide: \
-                         1. The sentiment (positive, negative, or neutral) \
-                         2. A sentiment score between -1.0 (very negative) and 1.0 (very positive) \
-                         3. 5 keywords from the entry \
-                         4. 3 suggested categories for the entry \
-                         5. A brief insight about the entry \
-                         6. A reflective question to help the writer think deeper \
-                         Format your response as JSON with fields: sentiment, sentiment_score, keywords, suggested_categories, insights, reflections";
-    
-    let entry_text = format!("Title: {}\n\nContent: {}", entry.title, entry.content);
-    
-    let request = AnthropicRequest {
-        model: env::var("ANTHROPIC_MODEL").unwrap_or_else(|_| "claude-3-haiku-20240307".to_string()),
-        max_tokens: 1000,
-        temperature: 0.3,
-        system: system_prompt.to_string(),
-        messages: vec![
-            AnthropicMessage {
-                role: "user".to_string(),
-                content: entry_text,
-            },
-        ],
-    };
-    
-    let response = client
+    let model = env::var("ANTHROPIC_MODEL").unwrap_or_else(|_| DEFAULT_ANTHROPIC_MODEL.to_string());
+
+    let response: Value = reqwest::Client::new()
         .post("https://api.anthropic.com/v1/messages")
         .header("x-api-key", api_key)
         .header("anthropic-version", "2023-06-01")
-        .header("Content-Type", "application/json")
-        .json(&request)
+        .json(&anthropic_request(&model, entry))
         .send()
         .await
-        .map_err(|e| JournalError::ExternalApiError(format!("Anthropic API request failed: {}", e)))?;
-        
-    let response_body: AnthropicResponse = response
+        .map_err(|e| JournalError::ExternalApiError(format!("Anthropic API request failed: {}", e)))?
         .json()
         .await
         .map_err(|e| JournalError::ExternalApiError(format!("Failed to parse Anthropic response: {}", e)))?;
-        
-    if response_body.content.is_empty() {
-        return Err(JournalError::ExternalApiError("Empty response from Anthropic".into()));
-    }
-    
-    let analysis_json = response_body.content[0].text.clone();
-    
-    // Parse JSON response from LLM
-    let analysis_value: Value = serde_json::from_str(&analysis_json)
-        .map_err(|e| JournalError::ExternalApiError(format!("Failed to parse analysis JSON: {}", e)))?;
-    
-    let sentiment = analysis_value["sentiment"].as_str()
-        .unwrap_or("neutral")
-        .to_string();
-    
-    let sentiment_score = analysis_value["sentiment_score"].as_f64()
-        .unwrap_or(0.0) as f32;
-    
-    let keywords = analysis_value["keywords"].as_array()
-        .map(|arr| arr.iter().filter_map(|k| k.as_str().map(String::from)).collect())
-        .unwrap_or_else(Vec::new);
-    
-    let suggested_categories = analysis_value["suggested_categories"].as_array()
-        .map(|arr| arr.iter().filter_map(|c| c.as_str().map(String::from)).collect())
-        .unwrap_or_else(Vec::new);
-    
-    let insights = analysis_value["insights"].as_str()
-        .map(String::from);
-    
-    let reflections = analysis_value["reflections"].as_str()
-        .map(String::from);
-    
+
+    let analysis = anthropic_analysis(&response)?;
+
     Ok(EntryAnalysis {
         entry_id: entry.entry_id.clone(),
         tenant_id: entry.tenant_id.clone(),
         user_id: entry.user_id.clone(),
-        sentiment,
-        sentiment_score,
-        keywords,
-        suggested_categories,
-        insights,
-        reflections,
+        sentiment: analysis["sentiment"].as_str().unwrap_or("neutral").to_string(),
+        sentiment_score: analysis["sentiment_score"].as_f64().unwrap_or(0.0).clamp(-1.0, 1.0) as f32,
+        keywords: string_set(&analysis["keywords"]),
+        suggested_categories: string_set(&analysis["suggested_categories"]),
+        insights: analysis["insights"].as_str().map(String::from),
+        reflections: analysis["reflections"].as_str().map(String::from),
         provider: "anthropic".to_string(),
     })
 }
@@ -604,5 +593,59 @@ mod tests {
         for table in [&entries, &insights] {
             client.delete_table().table_name(table).send().await.unwrap();
         }
+    }
+}
+
+#[cfg(test)]
+mod anthropic_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn entry() -> EntryEvent {
+        EntryEvent {
+            entry_id: "e".into(),
+            tenant_id: "t".into(),
+            user_id: "u".into(),
+            title: "A day".into(),
+            content: "Walked.".into(),
+        }
+    }
+
+    #[test]
+    fn request_uses_only_parameters_the_model_accepts() {
+        let body = anthropic_request(DEFAULT_ANTHROPIC_MODEL, &entry());
+        assert_eq!(body["model"], "claude-haiku-5-5");
+        assert!(body.get("temperature").is_none());
+        assert_eq!(body["thinking"]["type"], "disabled");
+        assert_eq!(body["output_config"]["format"]["type"], "json_schema");
+    }
+
+    #[test]
+    fn reads_the_text_block_even_when_it_is_not_first() {
+        let response = json!({
+            "stop_reason": "end_turn",
+            "content": [
+                {"type": "thinking", "thinking": ""},
+                {"type": "text", "text": "{\"sentiment\":\"positive\"}"}
+            ]
+        });
+        assert_eq!(anthropic_analysis(&response).unwrap()["sentiment"], "positive");
+    }
+
+    #[test]
+    fn surfaces_api_errors_and_incomplete_answers() {
+        let error = json!({"type": "error", "error": {"message": "model was retired"}});
+        assert!(anthropic_analysis(&error).unwrap_err().to_string().contains("model was retired"));
+        for reason in ["refusal", "max_tokens"] {
+            let response = json!({"stop_reason": reason, "content": []});
+            assert!(anthropic_analysis(&response).unwrap_err().to_string().contains(reason));
+        }
+    }
+
+    #[test]
+    fn string_sets_have_no_duplicates_or_blanks() {
+        // DynamoDB rejects a string set that repeats a value or holds "".
+        let value = json!(["walk", "calm", "walk", "", "  "]);
+        assert_eq!(string_set(&value), vec!["walk".to_string(), "calm".to_string()]);
     }
 }

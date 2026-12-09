@@ -17,6 +17,12 @@ Parameters:
     NoEcho: true
     Description: Secret used to sign JWT tokens
 
+  AnthropicApiKey:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: Anthropic API key used to analyse journal entries
+
   CognitoUserPoolId:
     Type: String
     Default: ''
@@ -61,10 +67,61 @@ Resources:
               Headers:
                 - Authorization
 
+  # Server logs are deleted after 30 days.
+  EntryFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /reflekt/${AWS::StackName}/entry
+      RetentionInDays: 30
+
+  SettingsFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /reflekt/${AWS::StackName}/settings
+      RetentionInDays: 30
+
+  AnalyticsFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /reflekt/${AWS::StackName}/analytics
+      RetentionInDays: 30
+
+  AiProcessingFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /reflekt/${AWS::StackName}/ai
+      RetentionInDays: 30
+
+  AccountFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /reflekt/${AWS::StackName}/account
+      RetentionInDays: 30
+
+  AuthorizerFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /reflekt/${AWS::StackName}/authorizer
+      RetentionInDays: 30
+
+  GamificationFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /reflekt/${AWS::StackName}/gamification
+      RetentionInDays: 30
+
+  PromptsFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /reflekt/${AWS::StackName}/prompts
+      RetentionInDays: 30
+
   # Lambda Functions
   EntryFunction:
     Type: AWS::Serverless::Function
     Properties:
+      LoggingConfig:
+        LogGroup: !Ref EntryFunctionLogGroup
       CodeUri: ../entry-service/target/lambda/journal-entry-service/
       Handler: bootstrap
       Policies:
@@ -144,6 +201,8 @@ Resources:
   SettingsFunction:
     Type: AWS::Serverless::Function
     Properties:
+      LoggingConfig:
+        LogGroup: !Ref SettingsFunctionLogGroup
       CodeUri: ../settings-service/target/lambda/journal-settings-service/
       Handler: bootstrap
       Policies:
@@ -192,6 +251,8 @@ Resources:
   AnalyticsFunction:
     Type: AWS::Serverless::Function
     Properties:
+      LoggingConfig:
+        LogGroup: !Ref AnalyticsFunctionLogGroup
       CodeUri: ../analytics-service/target/lambda/journal-analytics-service/
       Handler: bootstrap
       Policies:
@@ -227,10 +288,17 @@ Resources:
   AiProcessingFunction:
     Type: AWS::Serverless::Function
     Properties:
+      LoggingConfig:
+        LogGroup: !Ref AiProcessingFunctionLogGroup
       CodeUri: ../ai-service/target/lambda/journal-ai-service/
       Handler: bootstrap
       MemorySize: 1024
       Timeout: 60
+      Environment:
+        Variables:
+          AI_PROVIDER: anthropic
+          ANTHROPIC_MODEL: claude-haiku-5-5
+          ANTHROPIC_API_KEY: !Ref AnthropicApiKey
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref EntriesTable
@@ -258,6 +326,8 @@ Resources:
   AccountFunction:
     Type: AWS::Serverless::Function
     Properties:
+      LoggingConfig:
+        LogGroup: !Ref AccountFunctionLogGroup
       CodeUri: ../account-service/target/lambda/journal-account-service/
       Handler: bootstrap
       # API Gateway gives up after 29 seconds. Deletion is safe to retry.
@@ -303,6 +373,8 @@ Resources:
   AuthorizerFunction:
     Type: AWS::Serverless::Function
     Properties:
+      LoggingConfig:
+        LogGroup: !Ref AuthorizerFunctionLogGroup
       CodeUri: ../authorizer/target/lambda/journal-authorizer/
       Handler: bootstrap
       Environment:
@@ -328,6 +400,8 @@ Resources:
   GamificationFunction:
     Type: AWS::Serverless::Function
     Properties:
+      LoggingConfig:
+        LogGroup: !Ref GamificationFunctionLogGroup
       CodeUri: ../gamification-service/target/lambda/journal-gamification-service/
       Handler: bootstrap
       Policies:
@@ -409,6 +483,8 @@ Resources:
   PromptsFunction:
     Type: AWS::Serverless::Function
     Properties:
+      LoggingConfig:
+        LogGroup: !Ref PromptsFunctionLogGroup
       CodeUri: ../prompts-service/target/lambda/journal-prompts-service/
       Handler: bootstrap
       Policies:

@@ -187,7 +187,6 @@ export default function EntryPage() {
             <InsightsPanel
               insights={displayInsights}
               isLoading={insightsLoading}
-              entryId={id as string}
             />
           )}
 

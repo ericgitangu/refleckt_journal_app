@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth/auth-options";
 import { ApiError } from "@/lib/api";
-import { createServerComponentClient } from "@/lib/api/server-client";
+import { createApiRouteClient } from "@/lib/api/server-client";
+import { getBackendToken } from "@/lib/auth/backend-token";
 import { cacheInsights } from "@/lib/offline/insights-cache";
 import { safeError } from "@/lib/safe-error";
 
@@ -37,7 +38,7 @@ export async function GET(
     }
 
     // Create API client with authentication
-    const apiClient = createServerComponentClient(session);
+    const apiClient = createApiRouteClient((await getBackendToken()) ?? undefined);
     
     // Make request to backend entry service for insights
     const response = await apiClient.get(
@@ -124,7 +125,7 @@ export async function POST(
     }
 
     // Create API client with authentication
-    const apiClient = createServerComponentClient(session);
+    const apiClient = createApiRouteClient((await getBackendToken()) ?? undefined);
 
     // Trigger AI insights generation via backend
     // The backend should have an endpoint to generate insights on-demand
