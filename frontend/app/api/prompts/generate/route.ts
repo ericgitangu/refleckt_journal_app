@@ -57,6 +57,10 @@ export async function POST(request: Request) {
 
     // Handle specific API errors
     if (error instanceof ApiError) {
+      if (error.status === 429) {
+        return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+      }
+
       if (error.status === 503) {
         return NextResponse.json(
           { error: "AI service temporarily unavailable" },

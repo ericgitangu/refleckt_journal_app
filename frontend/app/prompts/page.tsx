@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { redirect } from "next/navigation";
 import { ClientOnly } from "@/components/ClientOnly";
+import { GeneratePrompts } from "@/components/prompts/generate-prompts";
 import {
   Card,
   CardContent,
@@ -497,6 +498,11 @@ function PromptsContent() {
           </Button>
         </CardFooter>
       </Card>
+
+      <GeneratePrompts
+        category={category === "all" ? "reflective" : category}
+        onUse={applyPrompt}
+      />
 
       {/* Category Tabs */}
       <Tabs value={category} onValueChange={setCategory}>

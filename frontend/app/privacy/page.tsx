@@ -218,8 +218,9 @@ const sections: LegalSection[] = [
           results. Turning it off does not stop entries being sent.
         </p>
         <p>
-          If you ask the app to generate writing prompts, the themes and mood
-          chosen for the request are sent to the AI provider.
+          If you ask the app to generate writing prompts, the category, themes
+          and mood chosen for the request are sent to the AI provider. We
+          don&rsquo;t save the prompts it returns.
         </p>
         <p>
           Anthropic says that by default it doesn&rsquo;t use data sent through

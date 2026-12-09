@@ -2,36 +2,23 @@ use aws_sdk_dynamodb::types::AttributeValue;
 use aws_sdk_dynamodb::Client as DynamoDbClient;
 use journal_common::lambda_http::{run, service_fn, Body, Error, Request, Response, IntoResponse};
 use journal_common::lambda_http::http::{Method, StatusCode};
-use journal_common::{get_dynamo_client, serde_json};
+use journal_common::{extract_tenant_context, get_dynamo_client, serde_json};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::env;
 use std::fmt;
-use tracing::{error, info};
+use std::time::Duration;
+use tracing::{error, info, warn};
 use uuid::Uuid;
+
+mod generate;
+mod routes;
+
+use generate::{Brief, GeneratePromptRequest};
 
 const PROMPTS_TABLE: &str = "PROMPTS_TABLE";
 
 // Error types
-#[derive(Debug)]
-enum AuthError {
-    InvalidToken,
-    MissingToken,
-    InternalError(String),
-}
-
-impl fmt::Display for AuthError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            AuthError::InvalidToken => write!(f, "Invalid token"),
-            AuthError::MissingToken => write!(f, "Missing token"),
-            AuthError::InternalError(msg) => write!(f, "Internal error: {}", msg),
-        }
-    }
-}
-
-impl std::error::Error for AuthError {}
-
 #[derive(Debug)]
 enum DbError {
     InvalidData(String),
@@ -47,13 +34,6 @@ impl fmt::Display for DbError {
 
 impl std::error::Error for DbError {}
 
-// User info from JWT
-#[derive(Debug)]
-struct User {
-    id: String,
-    is_admin: bool,
-}
-
 // Helper functions for responses
 fn create_json_response(status: StatusCode, body: String) -> Response<Body> {
     Response::builder()
@@ -66,30 +46,6 @@ fn create_json_response(status: StatusCode, body: String) -> Response<Body> {
 fn create_error_response(status: StatusCode, message: String) -> Response<Body> {
     let body = serde_json::json!({ "error": message }).to_string();
     create_json_response(status, body)
-}
-
-// Get user from request headers
-fn get_user_from_event(event: &Request) -> Result<User, AuthError> {
-    // Try to get the authorization header
-    let auth_header = event.headers()
-        .get("authorization")
-        .or_else(|| event.headers().get("Authorization"))
-        .ok_or(AuthError::MissingToken)?;
-
-    let auth_value = auth_header.to_str()
-        .map_err(|_| AuthError::InvalidToken)?;
-
-    if !auth_value.starts_with("Bearer ") {
-        return Err(AuthError::InvalidToken);
-    }
-
-    // In production, decode and validate JWT here
-    // For now, return a default user (would be extracted from JWT claims)
-    // The actual JWT validation happens in the Lambda Authorizer
-    Ok(User {
-        id: "user-from-jwt".to_string(),
-        is_admin: auth_value.contains("admin"), // Simplified admin check
-    })
 }
 
 // Get DynamoDB client
@@ -131,138 +87,28 @@ struct UpdatePromptRequest {
     tags: Option<Vec<String>>,
 }
 
-#[derive(Debug, Deserialize)]
-struct GeneratePromptRequest {
-    category: String,
-    themes: Option<Vec<String>>,
-    mood: Option<String>,
-    count: Option<i32>,
-}
-
-// OpenAI API structures
-#[derive(Serialize)]
-struct OpenAIRequest {
-    model: String,
-    messages: Vec<OpenAIMessage>,
-    temperature: f32,
-    max_tokens: u32,
-}
-
-#[derive(Serialize, Deserialize)]
-struct OpenAIMessage {
-    role: String,
-    content: String,
-}
-
-#[derive(Deserialize)]
-struct OpenAIResponse {
-    choices: Vec<OpenAIChoice>,
-}
-
-#[derive(Deserialize)]
-struct OpenAIChoice {
-    message: OpenAIMessage,
-}
-
-// Anthropic API structures
-#[derive(Serialize)]
-struct AnthropicRequest {
-    model: String,
-    max_tokens: u32,
-    temperature: f32,
-    system: String,
-    messages: Vec<AnthropicMessage>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct AnthropicMessage {
-    role: String,
-    content: String,
-}
-
-#[derive(Deserialize)]
-struct AnthropicResponse {
-    content: Vec<AnthropicContent>,
-}
-
-#[derive(Deserialize)]
-struct AnthropicContent {
-    text: String,
-}
-
-// AI provider enum
-enum AiProvider {
-    OpenAI,
-    Anthropic,
-    None,
-}
-
-// Get AI provider based on configuration
-fn get_ai_provider() -> AiProvider {
-    let provider = env::var("AI_PROVIDER").unwrap_or_else(|_| "none".to_string());
-    
-    match provider.to_lowercase().as_str() {
-        "openai" => AiProvider::OpenAI,
-        "anthropic" => AiProvider::Anthropic,
-        _ => AiProvider::None, // Default to no AI provider
-    }
-}
-
-// API key getters
-fn get_openai_api_key() -> Result<String, Error> {
-    env::var("OPENAI_API_KEY").map_err(|_| {
-        error!("OPENAI_API_KEY environment variable is not set");
-        Box::new(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "OPENAI_API_KEY environment variable is not set",
-        )) as Error
-    })
-}
-
-fn get_anthropic_api_key() -> Result<String, Error> {
-    env::var("ANTHROPIC_API_KEY").map_err(|_| {
-        error!("ANTHROPIC_API_KEY environment variable is not set");
-        Box::new(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "ANTHROPIC_API_KEY environment variable is not set",
-        )) as Error
-    })
-}
-
 async fn handle_request(event: Request) -> Result<impl IntoResponse, Error> {
     // Never log the whole event: its headers carry the bearer token.
     info!("Received request: {} {}", event.method(), event.uri().path());
 
     // Extract path and parts
-    let path = event.uri().path();
-    let path_parts: Vec<&str> = path.split('/').collect();
+    let path_parts = routes::route_parts(event.uri().path());
 
     // Extract HTTP method
     let method = event.method();
 
     // Authenticate user
-    let user = match get_user_from_event(&event) {
-        Ok(user) => user,
+    let claims = match extract_tenant_context(event.headers()).await {
+        Ok(claims) => claims,
         Err(e) => {
-            error!("Authentication error: {:?}", e);
-            return match e {
-                AuthError::InvalidToken => Ok(create_error_response(
-                    StatusCode::UNAUTHORIZED,
-                    "Invalid token".to_string(),
-                )),
-                AuthError::MissingToken => Ok(create_error_response(
-                    StatusCode::UNAUTHORIZED,
-                    "Missing token".to_string(),
-                )),
-                _ => Ok(create_error_response(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Internal server error".to_string(),
-                )),
-            };
+            warn!("Authentication failed: {}", e);
+            return Ok(create_error_response(
+                StatusCode::UNAUTHORIZED,
+                "Invalid or missing token".to_string(),
+            ));
         }
     };
-
-    info!("Authenticated user: {:?}", user);
+    let is_admin = claims.role.as_deref() == Some("admin");
 
     // Get DynamoDB client
     let client = match dynamodb_client().await {
@@ -329,7 +175,13 @@ async fn handle_request(event: Request) -> Result<impl IntoResponse, Error> {
                 }
             };
 
-            generate_prompts(client, generate_request).await
+            match generate_request.validate() {
+                Ok(brief) => generate_prompts(brief).await,
+                Err(message) => Ok(create_error_response(
+                    StatusCode::BAD_REQUEST,
+                    message.to_string(),
+                )),
+            }
         }
 
         // GET /prompts/{id} - Get prompt by ID
@@ -340,7 +192,7 @@ async fn handle_request(event: Request) -> Result<impl IntoResponse, Error> {
         // POST /prompts - Create a new prompt (admin only)
         (method, Some(&"prompts"), None) if method == &Method::POST => {
             // Check if user is admin
-            if !user.is_admin {
+            if !is_admin {
                 return Ok(create_error_response(
                     StatusCode::FORBIDDEN,
                     "Admin privileges required".to_string(),
@@ -375,7 +227,7 @@ async fn handle_request(event: Request) -> Result<impl IntoResponse, Error> {
         // PUT /prompts/{id} - Update a prompt (admin only)
         (method, Some(&"prompts"), Some(id)) if method == &Method::PUT => {
             // Check if user is admin
-            if !user.is_admin {
+            if !is_admin {
                 return Ok(create_error_response(
                     StatusCode::FORBIDDEN,
                     "Admin privileges required".to_string(),
@@ -410,7 +262,7 @@ async fn handle_request(event: Request) -> Result<impl IntoResponse, Error> {
         // DELETE /prompts/{id} - Delete a prompt (admin only)
         (method, Some(&"prompts"), Some(id)) if method == &Method::DELETE => {
             // Check if user is admin
-            if !user.is_admin {
+            if !is_admin {
                 return Ok(create_error_response(
                     StatusCode::FORBIDDEN,
                     "Admin privileges required".to_string(),
@@ -428,262 +280,59 @@ async fn handle_request(event: Request) -> Result<impl IntoResponse, Error> {
     }
 }
 
-// Generate prompts using AI service
-async fn generate_prompts(
-    client: aws_sdk_dynamodb::Client,
-    request: GeneratePromptRequest,
-) -> Result<Response<Body>, Error> {
-    // Check what AI provider to use
-    let provider = get_ai_provider();
-    
-    match provider {
-        AiProvider::None => {
-            return Ok(create_error_response(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "AI service is not configured. Set AI_PROVIDER environment variable.".to_string(),
-            ));
-        },
-        AiProvider::OpenAI => generate_with_openai(client, request).await,
-        AiProvider::Anthropic => generate_with_anthropic(client, request).await,
-    }
-}
-
-// Generate prompts with OpenAI
-async fn generate_with_openai(
-    client: aws_sdk_dynamodb::Client, 
-    request: GeneratePromptRequest
-) -> Result<Response<Body>, Error> {
-    let api_key = get_openai_api_key()?;
-    let http_client = reqwest::Client::new();
-    
-    // Determine how many prompts to generate
-    let count = request.count.unwrap_or(1).min(5); // Limit to 5 max
-    
-    // Prepare the prompt
-    let mut prompt = format!("Generate {} thoughtful and deep journaling prompts", count);
-    
-    // Add category if provided
-    prompt.push_str(&format!(" in the category of '{}'", request.category));
-    
-    // Add themes if provided
-    if let Some(themes) = &request.themes {
-        if !themes.is_empty() {
-            prompt.push_str(" that relate to the following themes: ");
-            prompt.push_str(&themes.join(", "));
-        }
-    }
-    
-    // Add mood if provided
-    if let Some(mood) = &request.mood {
-        prompt.push_str(&format!(" with a {} tone", mood));
-    }
-    
-    prompt.push_str(". Format the response as a JSON array of strings, with each string being a prompt.");
-    
-    // Create OpenAI request
-    let openai_request = OpenAIRequest {
-        model: env::var("OPENAI_MODEL").unwrap_or_else(|_| "gpt-3.5-turbo".to_string()),
-        messages: vec![
-            OpenAIMessage {
-                role: "system".to_string(),
-                content: "You are a thoughtful journaling assistant that creates meaningful prompts for self-reflection.".to_string(),
-            },
-            OpenAIMessage {
-                role: "user".to_string(),
-                content: prompt,
-            },
-        ],
-        temperature: 0.7,
-        max_tokens: 400,
-    };
-    
-    // Call OpenAI API
-    let response = http_client
-        .post("https://api.openai.com/v1/chat/completions")
-        .header("Authorization", format!("Bearer {}", api_key))
-        .header("Content-Type", "application/json")
-        .json(&openai_request)
-        .send()
-        .await
-        .map_err(|e| {
-            error!("Error calling OpenAI API: {:?}", e);
-            Box::new(e)
-        })?;
-        
-    let response_body: OpenAIResponse = response
-        .json()
-        .await
-        .map_err(|e| {
-            error!("Error parsing OpenAI response: {:?}", e);
-            Box::new(e)
-        })?;
-        
-    if response_body.choices.is_empty() {
-        return Ok(create_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Empty response from OpenAI".to_string(),
-        ));
-    }
-    
-    // Parse the response
-    let content = &response_body.choices[0].message.content;
-    let prompt_texts: Vec<String> = serde_json::from_str(content)
-        .map_err(|e| {
-            error!("Error parsing prompts from OpenAI response: {:?}", e);
-            Box::new(e)
-        })?;
-    
-    // Save the prompts to DynamoDB
-    let prompts = save_generated_prompts(client, prompt_texts, &request.category).await?;
-    
-    // Return response
-    Ok(create_json_response(
-        StatusCode::OK,
-        serde_json::to_string(&PromptsResponse { prompts })?,
-    ))
-}
-
-// Generate prompts with Anthropic
-async fn generate_with_anthropic(
-    client: aws_sdk_dynamodb::Client, 
-    request: GeneratePromptRequest
-) -> Result<Response<Body>, Error> {
-    let api_key = get_anthropic_api_key()?;
-    let http_client = reqwest::Client::new();
-    
-    // Determine how many prompts to generate
-    let count = request.count.unwrap_or(1).min(5); // Limit to 5 max
-    
-    // Prepare the prompt
-    let mut prompt = format!("Generate {} thoughtful and deep journaling prompts", count);
-    
-    // Add category if provided
-    prompt.push_str(&format!(" in the category of '{}'", request.category));
-    
-    // Add themes if provided
-    if let Some(themes) = &request.themes {
-        if !themes.is_empty() {
-            prompt.push_str(" that relate to the following themes: ");
-            prompt.push_str(&themes.join(", "));
-        }
-    }
-    
-    // Add mood if provided
-    if let Some(mood) = &request.mood {
-        prompt.push_str(&format!(" with a {} tone", mood));
-    }
-    
-    prompt.push_str(". Format the response as a JSON array of strings, with each string being a prompt.");
-    
-    // Create Anthropic request
-    let anthropic_request = AnthropicRequest {
-        model: env::var("ANTHROPIC_MODEL").unwrap_or_else(|_| "claude-3-haiku-20240307".to_string()),
-        max_tokens: 400,
-        temperature: 0.7,
-        system: "You are a thoughtful journaling assistant that creates meaningful prompts for self-reflection.".to_string(),
-        messages: vec![
-            AnthropicMessage {
-                role: "user".to_string(),
-                content: prompt,
-            },
-        ],
-    };
-    
-    // Call Anthropic API
-    let response = http_client
-        .post("https://api.anthropic.com/v1/messages")
-        .header("x-api-key", api_key)
-        .header("anthropic-version", "2023-06-01")
-        .header("Content-Type", "application/json")
-        .json(&anthropic_request)
-        .send()
-        .await
-        .map_err(|e| {
-            error!("Error calling Anthropic API: {:?}", e);
-            Box::new(e)
-        })?;
-        
-    let response_body: AnthropicResponse = response
-        .json()
-        .await
-        .map_err(|e| {
-            error!("Error parsing Anthropic response: {:?}", e);
-            Box::new(e)
-        })?;
-        
-    if response_body.content.is_empty() {
-        return Ok(create_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Empty response from Anthropic".to_string(),
-        ));
-    }
-    
-    // Parse the response
-    let content = &response_body.content[0].text;
-    let prompt_texts: Vec<String> = serde_json::from_str(content)
-        .map_err(|e| {
-            error!("Error parsing prompts from Anthropic response: {:?}", e);
-            Box::new(e)
-        })?;
-    
-    // Save the prompts to DynamoDB
-    let prompts = save_generated_prompts(client, prompt_texts, &request.category).await?;
-    
-    // Return response
-    Ok(create_json_response(
-        StatusCode::OK,
-        serde_json::to_string(&PromptsResponse { prompts })?,
-    ))
-}
-
-// Helper function to save generated prompts to DynamoDB
-async fn save_generated_prompts(
-    client: aws_sdk_dynamodb::Client,
-    prompt_texts: Vec<String>,
-    category: &str,
-) -> Result<Vec<Prompt>, Error> {
-    let table_name = std::env::var(PROMPTS_TABLE).expect("PROMPTS_TABLE must be set");
-    let now = chrono::Utc::now().to_rfc3339();
-    let mut prompts = Vec::new();
-    
-    for text in prompt_texts {
-        let id = Uuid::new_v4().to_string();
-        
-        let mut item = HashMap::new();
-        item.insert("id".to_string(), AttributeValue::S(id.clone()));
-        item.insert("text".to_string(), AttributeValue::S(text.clone()));
-        item.insert("category".to_string(), AttributeValue::S(category.to_string()));
-        item.insert("created_at".to_string(), AttributeValue::S(now.clone()));
-        item.insert("generated".to_string(), AttributeValue::Bool(true));
-        
-        // Put item in DynamoDB
-        let result = client
-            .put_item()
-            .table_name(&table_name)
-            .set_item(Some(item))
-            .send()
-            .await;
-            
-        match result {
-            Ok(_) => {
-                let prompt = Prompt {
-                    id,
+// Generate prompts with Anthropic. Nothing is written to the database.
+async fn generate_prompts(brief: Brief) -> Result<Response<Body>, Error> {
+    match request_prompts(&brief).await {
+        Ok(texts) => {
+            let now = chrono::Utc::now().to_rfc3339();
+            let prompts = texts
+                .into_iter()
+                .map(|text| Prompt {
+                    id: Uuid::new_v4().to_string(),
                     text,
-                    category: category.to_string(),
+                    category: brief.category.clone(),
                     created_at: now.clone(),
                     tags: None,
                     generated: Some(true),
-                };
-                prompts.push(prompt);
-            },
-            Err(e) => {
-                error!("Error saving generated prompt: {:?}", e);
-                // Continue with other prompts
-            }
+                })
+                .collect();
+            Ok(create_json_response(
+                StatusCode::OK,
+                serde_json::to_string(&PromptsResponse { prompts })?,
+            ))
+        }
+        Err(e) => {
+            error!("Error generating prompts: {}", e);
+            Ok(create_error_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "AI service temporarily unavailable".to_string(),
+            ))
         }
     }
-    
-    Ok(prompts)
+}
+
+async fn request_prompts(brief: &Brief) -> Result<Vec<String>, String> {
+    let api_key = env::var("ANTHROPIC_API_KEY")
+        .ok()
+        .filter(|key| !key.is_empty())
+        .ok_or("ANTHROPIC_API_KEY is not set")?;
+    let model =
+        env::var("ANTHROPIC_MODEL").unwrap_or_else(|_| generate::DEFAULT_MODEL.to_string());
+
+    let body: serde_json::Value = reqwest::Client::new()
+        .post("https://api.anthropic.com/v1/messages")
+        .timeout(Duration::from_secs(20))
+        .header("x-api-key", api_key)
+        .header("anthropic-version", "2023-06-01")
+        .json(&generate::anthropic_request(&model, brief))
+        .send()
+        .await
+        .map_err(|e| format!("request failed: {}", e))?
+        .json()
+        .await
+        .map_err(|e| format!("unreadable reply: {}", e))?;
+
+    generate::parse_prompts(&body, brief.count)
 }
 
 async fn get_prompt_by_id(

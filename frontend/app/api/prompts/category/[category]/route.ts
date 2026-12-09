@@ -152,7 +152,16 @@ export async function GET(
         },
         timeout: 10000,
       });
-      return NextResponse.json(response.data);
+      if (response.data?.prompts?.length) {
+        return NextResponse.json(response.data);
+      }
+      // Nothing stored for this category yet, so show the built-in set.
+      return NextResponse.json({
+        prompts:
+          category === "all"
+            ? Object.values(allPrompts).flat()
+            : allPrompts[category as keyof typeof allPrompts] || [],
+      });
     } catch (backendError) {
       // Log the error but don't fail - use mock data instead
       console.warn(
