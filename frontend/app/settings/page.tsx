@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import { useSession, signOut } from "next-auth/react";
-import { redirect, useRouter } from "next/navigation";
+import { redirect } from "next/navigation";
 import { ClientOnly } from "@/components/ClientOnly";
 import {
   Card,
@@ -64,7 +64,6 @@ import {
 // Settings content component
 function SettingsContent() {
   const { data: session, status } = useSession();
-  const router = useRouter();
   const { theme, setTheme } = useTheme();
   const {
     settings,
@@ -137,15 +136,15 @@ function SettingsContent() {
       // Clear local storage
       localStorage.clear();
 
-      // Sign out and redirect
-      await signOut({ redirect: false });
-
       toast({
         title: "Account deleted",
         description: "Your account and all data have been permanently deleted.",
       });
-
-      router.push("/");
+      // Leave the confirmation on screen briefly, then do a full-page sign-out.
+      // Clearing the session while this page is still mounted triggers its
+      // redirect-to-login during render, which crashes.
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await signOut({ callbackUrl: "/" });
     } catch (error) {
       console.error("Error deleting account:", error);
       toast({
