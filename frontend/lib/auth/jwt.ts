@@ -20,11 +20,8 @@ export function generateBackendToken(user: {
 }): string {
   const secret = process.env.JWT_SECRET;
   if (!secret) {
-    console.error("[JWT] JWT_SECRET is not set. Available env vars:", Object.keys(process.env).filter(k => k.includes('JWT') || k.includes('SECRET')));
     throw new Error("JWT_SECRET environment variable is not set");
   }
-
-  console.log("[JWT] Generating token for user:", user.email, "with secret length:", secret.length);
 
   const now = Math.floor(Date.now() / 1000);
   const expiresIn = 24 * 60 * 60; // 24 hours

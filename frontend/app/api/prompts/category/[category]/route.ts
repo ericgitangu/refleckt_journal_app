@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { shouldUseMockData } from "@/lib/mock-utils";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth/auth-options";
+import { getBackendToken } from "@/lib/auth/backend-token";
 import axios from "axios";
+import { safeError } from "@/lib/safe-error";
 
 // Backend API URL
 const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.API_BASE_URL || "";
@@ -135,8 +135,8 @@ export async function GET(
 
   try {
     // Get auth session for token
-    const session = await getServerSession(authOptions);
-    if (!session?.accessToken) {
+    const token = await getBackendToken();
+    if (!token) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -147,7 +147,7 @@ export async function GET(
 
       const response = await axios.get(`${API_URL}${endpoint}`, {
         headers: {
-          Authorization: `Bearer ${session.accessToken}`,
+          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
         timeout: 10000,
@@ -157,7 +157,7 @@ export async function GET(
       // Log the error but don't fail - use mock data instead
       console.warn(
         `Failed to fetch ${category} prompts from backend, using mock data:`,
-        backendError,
+        safeError(backendError),
       );
 
       // Return mock data as fallback
@@ -169,7 +169,7 @@ export async function GET(
       return NextResponse.json({ prompts });
     }
   } catch (error) {
-    console.error("Category prompts API error:", error);
+    console.error("Category prompts API error:", safeError(error));
 
     // Still return mock data as fallback in case of any errors
     const prompts =

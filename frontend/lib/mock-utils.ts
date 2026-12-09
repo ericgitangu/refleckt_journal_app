@@ -1,3 +1,4 @@
+import { safeError } from "@/lib/safe-error";
 /**
  * Utility functions for mock data handling
  */
@@ -49,7 +50,7 @@ export async function fetchWithMockFallback<T>(
     return data;
   } catch (error) {
     // Log error and fall back to mock data
-    console.warn("Backend fetch failed, falling back to mock data:", error);
+    console.warn("Backend fetch failed, falling back to mock data:", safeError(error));
     return options.mockData;
   }
 }

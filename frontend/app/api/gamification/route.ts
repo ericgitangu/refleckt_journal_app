@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/auth-options";
+import { getBackendToken } from "@/lib/auth/backend-token";
 import { calculateGamificationStats } from "@/lib/gamification-calculator";
 import type { Entry } from "@/types/entries";
 import axios from "axios";
+import { safeError } from "@/lib/safe-error";
 
 // Force dynamic rendering for routes using auth
 export const dynamic = "force-dynamic";
@@ -22,7 +24,7 @@ export async function GET() {
       );
     }
 
-    const token = (session as { accessToken?: string }).accessToken;
+    const token = await getBackendToken();
     if (!token) {
       return NextResponse.json(
         { error: "Access token not available" },
@@ -93,7 +95,7 @@ export async function GET() {
       );
     }
   } catch (error) {
-    console.error("Gamification stats API error:", error);
+    console.error("Gamification stats API error:", safeError(error));
     return NextResponse.json(
       { error: "Failed to fetch gamification stats" },
       { status: 500 }

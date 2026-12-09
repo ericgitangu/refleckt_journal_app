@@ -51,6 +51,9 @@ target/
 
 # Cargo
 Cargo.lock
+# Lambda services are binaries: their lockfiles are committed so builds are reproducible.
+!backend/*/Cargo.lock
+backend/common/Cargo.lock
 
 # AI Instructions
 CLAUDE.md

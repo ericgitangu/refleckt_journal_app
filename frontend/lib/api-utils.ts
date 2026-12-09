@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import axios, { AxiosError, AxiosRequestConfig, AxiosResponse } from "axios";
 import { getAuthSession, getAccessToken, isAuthenticated } from "./auth-utils";
+import { safeError } from "@/lib/safe-error";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
 const MAX_RETRIES = 2;
@@ -100,7 +101,7 @@ export function handleApiError(
   error: unknown,
   defaultMessage = "An error occurred",
 ): NextResponse {
-  console.error("API Error:", error);
+  console.error("API Error:", safeError(error));
 
   if (axios.isAxiosError(error)) {
     const axiosError = error as AxiosError;

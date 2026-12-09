@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthSession, isAuthenticated } from "./auth-utils";
+import { safeError } from "@/lib/safe-error";
 
 export type NextRouteHandler<T = any> = (
   request: Request,
@@ -30,7 +31,7 @@ export async function getRequestBody<T = any>(request: Request): Promise<T> {
   try {
     return await request.json();
   } catch (error) {
-    console.error("Error parsing request body:", error);
+    console.error("Error parsing request body:", safeError(error));
     throw new Error("Invalid request body");
   }
 }

@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import axios from "axios";
 import { DynamoDBClient, DescribeTableCommand } from "@aws-sdk/client-dynamodb";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth/auth-options";
+import { getBackendToken } from "@/lib/auth/backend-token";
 import type {
   SystemStatus,
   ServiceHealth,
@@ -20,6 +19,7 @@ import type {
   UptimeDataPoint,
   StatusCheckOptions,
 } from "@/types/status";
+import { safeError } from "@/lib/safe-error";
 
 // Cache configuration
 const CACHE_TTL_MS = 30000; // 30 seconds
@@ -510,7 +510,7 @@ async function fetchAIMetrics(token?: string): Promise<AIServiceMetrics> {
       };
     }
   } catch (error) {
-    console.warn("Failed to fetch AI metrics:", error);
+    console.warn("Failed to fetch AI metrics:", safeError(error));
   }
 
   return defaultMetrics;
@@ -560,7 +560,7 @@ async function fetchPromptsMetrics(token?: string): Promise<PromptsMetrics> {
       };
     }
   } catch (error) {
-    console.warn("Failed to fetch prompts metrics:", error);
+    console.warn("Failed to fetch prompts metrics:", safeError(error));
   }
 
   return defaultMetrics;
@@ -633,7 +633,7 @@ async function fetchAnalyticsMetrics(token?: string): Promise<AnalyticsMetrics> 
       };
     }
   } catch (error) {
-    console.warn("Failed to fetch analytics metrics:", error);
+    console.warn("Failed to fetch analytics metrics:", safeError(error));
   }
 
   return defaultMetrics;
@@ -766,8 +766,7 @@ export async function GET(request: Request) {
     // Get auth token from session (more reliable than request header)
     let token: string | undefined;
     try {
-      const session = await getServerSession(authOptions);
-      token = (session as { accessToken?: string })?.accessToken;
+      token = (await getBackendToken()) ?? undefined;
     } catch {
       // Fall back to header-based auth
       const authHeader = request.headers.get("authorization");
@@ -836,7 +835,7 @@ export async function GET(request: Request) {
       },
     );
   } catch (error) {
-    console.error("Status check failed:", error);
+    console.error("Status check failed:", safeError(error));
 
     // Return stale cache if available
     if (statusCache && now - statusCache.timestamp < STALE_TTL_MS) {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiRequest, handleApiError } from "@/lib/api-utils";
 import { getAuthSession } from "@/lib/auth-utils";
+import { safeError } from "@/lib/safe-error";
 
 // Force dynamic rendering for routes using auth
 export const dynamic = "force-dynamic";
@@ -39,7 +40,7 @@ export async function GET() {
     return NextResponse.json(response.data);
   } catch (error) {
     // If backend fails, return default settings so UI still works
-    console.error("Failed to fetch settings from backend:", error);
+    console.error("Failed to fetch settings from backend:", safeError(error));
     return NextResponse.json(defaultSettings);
   }
 }

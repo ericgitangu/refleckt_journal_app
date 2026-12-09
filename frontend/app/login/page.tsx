@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { ClientOnly } from "@/components/ClientOnly";
 import { LoginContent } from "@/components/auth/LoginContent";
+import { CurrentYear } from "@/components/ui/current-year";
 
 // Metadata for the page
 export const metadata = {
@@ -34,7 +35,7 @@ export default function LoginPage() {
             Your personal journaling companion
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            © {new Date().getFullYear()} Reflekt Journal. All rights reserved.
+            © <CurrentYear /> Reflekt Journal. All rights reserved.
           </p>
         </div>
 

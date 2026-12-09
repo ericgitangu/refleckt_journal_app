@@ -1,6 +1,15 @@
 import { format, formatDistanceToNow, isToday, isYesterday, isThisWeek, isThisYear, parseISO } from "date-fns";
 
 /**
+ * The current calendar year in the runtime's local time zone.
+ * In rendered UI use <CurrentYear />, which stays correct on pages
+ * that were prerendered in an earlier year.
+ */
+export function getCurrentYear(): number {
+  return new Date().getFullYear();
+}
+
+/**
  * Format a date in a human-friendly way
  * - "Just now" for < 1 minute
  * - "5 minutes ago" for < 1 hour

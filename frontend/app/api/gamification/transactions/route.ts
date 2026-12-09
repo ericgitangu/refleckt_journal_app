@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/auth-options";
+import { getBackendToken } from "@/lib/auth/backend-token";
 import { POINTS_CONFIG } from "@/types/gamification";
 import type { Entry } from "@/types/entries";
 import type { PointsTransaction } from "@/types/gamification";
 import axios from "axios";
+import { safeError } from "@/lib/safe-error";
 
 // Force dynamic rendering for routes using auth
 export const dynamic = "force-dynamic";
@@ -88,7 +90,7 @@ export async function GET(req: Request) {
       );
     }
 
-    const token = (session as { accessToken?: string }).accessToken;
+    const token = await getBackendToken();
 
     if (!token) {
       return NextResponse.json(
@@ -148,7 +150,7 @@ export async function GET(req: Request) {
       return NextResponse.json([]);
     }
   } catch (error) {
-    console.error("Gamification transactions API error:", error);
+    console.error("Gamification transactions API error:", safeError(error));
     return NextResponse.json(
       { error: "Failed to fetch transactions" },
       { status: 500 }

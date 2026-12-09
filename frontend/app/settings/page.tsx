@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import { useSession, signOut } from "next-auth/react";
-import { redirect, useRouter } from "next/navigation";
+import { redirect } from "next/navigation";
 import { ClientOnly } from "@/components/ClientOnly";
 import {
   Card,
@@ -61,20 +61,9 @@ import {
   Clock,
 } from "lucide-react";
 
-// Deletion reasons for account deletion
-const DELETION_REASONS = [
-  { id: "not_useful", label: "The app isn't useful for me" },
-  { id: "privacy", label: "Privacy concerns" },
-  { id: "switching", label: "Switching to another app" },
-  { id: "too_complex", label: "Too complex or hard to use" },
-  { id: "missing_features", label: "Missing features I need" },
-  { id: "other", label: "Other reason", requiresFeedback: true },
-];
-
 // Settings content component
 function SettingsContent() {
   const { data: session, status } = useSession();
-  const router = useRouter();
   const { theme, setTheme } = useTheme();
   const {
     settings,
@@ -89,9 +78,6 @@ function SettingsContent() {
 
   const [activeTab, setActiveTab] = useState("appearance");
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [deleteStep, setDeleteStep] = useState<"reason" | "confirm">("reason");
-  const [deleteReason, setDeleteReason] = useState("");
-  const [deleteFeedback, setDeleteFeedback] = useState("");
   const [confirmEmail, setConfirmEmail] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -139,34 +125,34 @@ function SettingsContent() {
       const response = await fetch("/api/account/delete", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          reason: deleteReason,
-          feedback: deleteFeedback,
-          confirmEmail,
-        }),
+        body: JSON.stringify({ confirmEmail }),
       });
 
       if (!response.ok) {
-        throw new Error("Failed to delete account");
+        const result = await response.json().catch(() => null);
+        throw new Error(result?.error || "Failed to delete account");
       }
 
       // Clear local storage
       localStorage.clear();
 
-      // Sign out and redirect
-      await signOut({ redirect: false });
-
       toast({
         title: "Account deleted",
         description: "Your account and all data have been permanently deleted.",
       });
-
-      router.push("/");
+      // Leave the confirmation on screen briefly, then do a full-page sign-out.
+      // Clearing the session while this page is still mounted triggers its
+      // redirect-to-login during render, which crashes.
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await signOut({ callbackUrl: "/" });
     } catch (error) {
       console.error("Error deleting account:", error);
       toast({
         title: "Error",
-        description: "Failed to delete account. Please try again or contact support.",
+        description:
+          error instanceof Error
+            ? error.message
+            : "Failed to delete account. Please try again or contact support.",
         variant: "destructive",
       });
     } finally {
@@ -184,8 +170,6 @@ function SettingsContent() {
       });
     }
   };
-
-  const selectedReason = DELETION_REASONS.find((r) => r.id === deleteReason);
 
   return (
     <div className="container py-6 max-w-4xl mx-auto">
@@ -654,121 +638,51 @@ function SettingsContent() {
                       </Button>
                     </AlertDialogTrigger>
                     <AlertDialogContent className="max-w-md">
-                      {deleteStep === "reason" ? (
-                        <>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>We&apos;re sorry to see you go</AlertDialogTitle>
-                            <AlertDialogDescription>
-                              Before you delete your account, please let us know why you&apos;re leaving.
-                              This helps us improve Reflekt for others.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <div className="space-y-3 py-4">
-                            {DELETION_REASONS.map((reason) => (
-                              <label
-                                key={reason.id}
-                                className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-all ${
-                                  deleteReason === reason.id
-                                    ? "border-primary bg-primary/5"
-                                    : "border-border hover:border-primary/50"
-                                }`}
-                              >
-                                <input
-                                  type="radio"
-                                  name="deleteReason"
-                                  value={reason.id}
-                                  checked={deleteReason === reason.id}
-                                  onChange={(e) => setDeleteReason(e.target.value)}
-                                  className="sr-only"
-                                />
-                                <div
-                                  className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                                    deleteReason === reason.id
-                                      ? "border-primary"
-                                      : "border-muted-foreground"
-                                  }`}
-                                >
-                                  {deleteReason === reason.id && (
-                                    <div className="w-2 h-2 rounded-full bg-primary" />
-                                  )}
-                                </div>
-                                <span>{reason.label}</span>
-                              </label>
-                            ))}
-                            {selectedReason?.requiresFeedback && (
-                              <Textarea
-                                placeholder="Please tell us more..."
-                                value={deleteFeedback}
-                                onChange={(e) => setDeleteFeedback(e.target.value)}
-                                className="mt-2"
-                              />
-                            )}
-                          </div>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel onClick={() => setDeleteReason("")}>
-                              Cancel
-                            </AlertDialogCancel>
-                            <Button
-                              variant="destructive"
-                              disabled={!deleteReason}
-                              onClick={() => setDeleteStep("confirm")}
-                            >
-                              Continue
-                            </Button>
-                          </AlertDialogFooter>
-                        </>
-                      ) : (
-                        <>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle className="text-destructive">
-                              Confirm Account Deletion
-                            </AlertDialogTitle>
-                            <AlertDialogDescription>
-                              This action is <strong>permanent and cannot be undone</strong>.
-                              All your journal entries, insights, and settings will be permanently deleted.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <div className="space-y-4 py-4">
-                            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20">
-                              <p className="text-sm text-destructive">
-                                To confirm, type your email address: <strong>{session?.user?.email}</strong>
-                              </p>
-                            </div>
-                            <Input
-                              placeholder="Enter your email"
-                              value={confirmEmail}
-                              onChange={(e) => setConfirmEmail(e.target.value)}
-                            />
-                          </div>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel
-                              onClick={() => {
-                                setDeleteStep("reason");
-                                setConfirmEmail("");
-                              }}
-                            >
-                              Back
-                            </AlertDialogCancel>
-                            <Button
-                              variant="destructive"
-                              disabled={confirmEmail !== session?.user?.email || isDeleting}
-                              onClick={handleDeleteAccount}
-                            >
-                              {isDeleting ? (
-                                <>
-                                  <Icons.spinner className="mr-2 h-4 w-4 animate-spin" />
-                                  Deleting...
-                                </>
-                              ) : (
-                                <>
-                                  <Trash2 className="mr-2 h-4 w-4" />
-                                  Delete My Account
-                                </>
-                              )}
-                            </Button>
-                          </AlertDialogFooter>
-                        </>
-                      )}
+                      <AlertDialogHeader>
+                        <AlertDialogTitle className="text-destructive">
+                          Confirm Account Deletion
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                          This action is <strong>permanent and cannot be undone</strong>.
+                          All your journal entries, insights, and settings will be permanently deleted.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <div className="space-y-4 py-4">
+                        <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20">
+                          <p className="text-sm text-destructive">
+                            To confirm, type your email address: <strong>{session?.user?.email}</strong>
+                          </p>
+                        </div>
+                        <Input
+                          placeholder="Enter your email"
+                          value={confirmEmail}
+                          onChange={(e) => setConfirmEmail(e.target.value)}
+                        />
+                      </div>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel
+                          onClick={() => setConfirmEmail("")}
+                        >
+                          Cancel
+                        </AlertDialogCancel>
+                        <Button
+                          variant="destructive"
+                          disabled={confirmEmail !== session?.user?.email || isDeleting}
+                          onClick={handleDeleteAccount}
+                        >
+                          {isDeleting ? (
+                            <>
+                              <Icons.spinner className="mr-2 h-4 w-4 animate-spin" />
+                              Deleting...
+                            </>
+                          ) : (
+                            <>
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Delete My Account
+                            </>
+                          )}
+                        </Button>
+                      </AlertDialogFooter>
                     </AlertDialogContent>
                   </AlertDialog>
                 </div>
