@@ -58,6 +58,12 @@ Resources:
     Type: AWS::Serverless::Api
     Properties:
       StageName: !Ref Stage
+      # Prompt generation costs money per call, so it is throttled.
+      MethodSettings:
+        - ResourcePath: /~1prompts~1generate
+          HttpMethod: POST
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 5
       Auth:
         DefaultAuthorizer: JwtAuthorizer
         Authorizers:
@@ -487,6 +493,10 @@ Resources:
         LogGroup: !Ref PromptsFunctionLogGroup
       CodeUri: ../prompts-service/target/lambda/journal-prompts-service/
       Handler: bootstrap
+      Environment:
+        Variables:
+          ANTHROPIC_MODEL: claude-haiku-5-5
+          ANTHROPIC_API_KEY: !Ref AnthropicApiKey
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref PromptsTable
@@ -521,6 +531,12 @@ Resources:
             RestApiId: !Ref JournalApi
             Path: /prompts/category/{category}
             Method: GET
+        GeneratePrompts:
+          Type: Api
+          Properties:
+            RestApiId: !Ref JournalApi
+            Path: /prompts/generate
+            Method: POST
         CreatePrompt:
           Type: Api
           Properties:
