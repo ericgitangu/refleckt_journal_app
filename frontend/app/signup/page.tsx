@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { SignupContent } from "@/components/auth/SignupContent";
+import { CurrentYear } from "@/components/ui/current-year";
 import { Suspense } from "react";
 
 // Main signup page - server component
@@ -29,7 +30,7 @@ export default function SignupPage() {
             Join Reflekt Journal and start your reflective journey
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            © {new Date().getFullYear()} Reflekt Journal. All rights reserved.
+            © <CurrentYear /> Reflekt Journal. All rights reserved.
           </p>
         </div>
 

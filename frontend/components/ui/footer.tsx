@@ -5,10 +5,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { Github, Twitter, Linkedin, Mail, Globe } from "lucide-react";
 import { LiveStatusIndicator } from "@/components/status/StatusIndicator";
+import { CurrentYear } from "@/components/ui/current-year";
 
 export function Footer() {
-  const currentYear = new Date().getFullYear();
-
   return (
     <footer className="w-full border-t bg-background py-6 mt-auto">
       <div className="container px-4 md:px-6">
@@ -86,8 +85,24 @@ export function Footer() {
           </div>
 
           {/* Copyright */}
-          <div className="text-xs text-muted-foreground font-medium">
-            &copy; {currentYear} Refleckt Journal
+          <div className="flex flex-col items-center sm:items-end gap-1.5 text-xs text-muted-foreground font-medium">
+            <div>
+              &copy; <CurrentYear /> Refleckt Journal
+            </div>
+            <nav aria-label="Legal" className="flex gap-4">
+              <Link
+                href="/privacy"
+                className="hover:text-foreground hover:underline underline-offset-4 transition"
+              >
+                Privacy
+              </Link>
+              <Link
+                href="/terms"
+                className="hover:text-foreground hover:underline underline-offset-4 transition"
+              >
+                Terms
+              </Link>
+            </nav>
           </div>
         </div>
       </div>
