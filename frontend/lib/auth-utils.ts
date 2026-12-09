@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth";
 import { Session } from "@/types/api";
 import { authOptions } from "@/lib/auth/auth-options";
+import { getBackendToken } from "@/lib/auth/backend-token";
 
 /**
  * Get the server session with typechecking
@@ -18,7 +19,7 @@ export async function getAuthSession(): Promise<Session | null> {
         email: session.user?.email || "",
         name: session.user?.name || "",
         image: session.user?.image || undefined,
-        accessToken: (session as any).accessToken || "",
+        accessToken: (await getBackendToken()) || "",
       },
       expires: session.expires,
     } as Session;

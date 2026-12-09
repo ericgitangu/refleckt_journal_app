@@ -1,7 +1,6 @@
 import type { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import CognitoProvider from "next-auth/providers/cognito";
-import { generateBackendToken } from "./jwt";
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -16,7 +15,6 @@ export const authOptions: NextAuthOptions = {
       authorization: {
         params: {
           prompt: "consent",
-          access_type: "offline",
           response_type: "code",
         },
       },
@@ -30,62 +28,20 @@ export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt" },
   jwt: { secret: process.env.NEXTAUTH_SECRET },
   callbacks: {
-    async jwt({ token, account, user }) {
-      // On initial sign in, generate a backend JWT token
-      if (account && user) {
-        try {
-          // Generate a backend-compatible JWT token
-          const backendToken = generateBackendToken({
-            id: user.id || token.sub || "",
-            email: user.email || "",
-            name: user.name || "",
-          });
-
-          token.accessToken = backendToken;
-          token.backendToken = backendToken;
-        } catch (error) {
-          console.error("Failed to generate backend token:", error);
-          // Fall back to storing user info for later token generation
-          token.accessToken = account.access_token;
-        }
-        token.refreshToken = account.refresh_token;
-        token.expiresAt = Math.floor(Date.now() / 1000) + 24 * 60 * 60; // 24 hours
+    // Neither the provider's tokens nor the backend token are stored in the
+    // session. Server code mints a backend token when it needs one.
+    async jwt({ token, account }) {
+      if (account) {
         token.provider = account.provider;
       }
-
-      // Check if backend token needs refreshing (24 hour expiry)
-      const expiresAt = token.expiresAt as number;
-      if (expiresAt && Date.now() < expiresAt * 1000) {
-        return token;
-      }
-
-      // Regenerate the backend token when it expires
-      // The backend token is generated from user info, so we can regenerate it
-      if (token.sub && token.email) {
-        try {
-          const newBackendToken = generateBackendToken({
-            id: token.sub as string,
-            email: token.email as string,
-            name: (token.name as string) || "",
-          });
-
-          return {
-            ...token,
-            accessToken: newBackendToken,
-            backendToken: newBackendToken,
-            expiresAt: Math.floor(Date.now() / 1000) + 24 * 60 * 60,
-          };
-        } catch (error) {
-          console.error("Failed to regenerate backend token:", error);
-        }
-      }
-
+      // Sessions created by earlier versions still carry these.
+      delete token.accessToken;
+      delete token.refreshToken;
+      delete token.backendToken;
+      delete token.expiresAt;
       return token;
     },
     async session({ session, token }) {
-      // Make the token available to the client
-      session.accessToken = token.accessToken as string;
-      session.refreshToken = token.refreshToken as string;
       session.user = {
         ...session.user,
         id: token.sub as string,

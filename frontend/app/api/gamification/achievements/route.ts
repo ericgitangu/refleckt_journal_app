@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/auth-options";
+import { getBackendToken } from "@/lib/auth/backend-token";
 import { ACHIEVEMENTS_CONFIG } from "@/types/gamification";
 import { calculateAchievements } from "@/lib/gamification-calculator";
 import type { Entry } from "@/types/entries";
@@ -39,7 +40,7 @@ export async function GET() {
       );
     }
 
-    const token = (session as { accessToken?: string }).accessToken;
+    const token = await getBackendToken();
 
     if (!token) {
       return NextResponse.json(

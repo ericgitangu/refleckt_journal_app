@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { shouldUseMockData } from "@/lib/mock-utils";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth/auth-options";
+import { getBackendToken } from "@/lib/auth/backend-token";
 import axios from "axios";
 
 // Backend API URL
@@ -135,8 +134,8 @@ export async function GET(
 
   try {
     // Get auth session for token
-    const session = await getServerSession(authOptions);
-    if (!session?.accessToken) {
+    const token = await getBackendToken();
+    if (!token) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -147,7 +146,7 @@ export async function GET(
 
       const response = await axios.get(`${API_URL}${endpoint}`, {
         headers: {
-          Authorization: `Bearer ${session.accessToken}`,
+          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
         timeout: 10000,

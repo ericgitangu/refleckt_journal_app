@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import axios from "axios";
 import { DynamoDBClient, DescribeTableCommand } from "@aws-sdk/client-dynamodb";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth/auth-options";
+import { getBackendToken } from "@/lib/auth/backend-token";
 import type {
   SystemStatus,
   ServiceHealth,
@@ -766,8 +765,7 @@ export async function GET(request: Request) {
     // Get auth token from session (more reliable than request header)
     let token: string | undefined;
     try {
-      const session = await getServerSession(authOptions);
-      token = (session as { accessToken?: string })?.accessToken;
+      token = (await getBackendToken()) ?? undefined;
     } catch {
       // Fall back to header-based auth
       const authHeader = request.headers.get("authorization");
