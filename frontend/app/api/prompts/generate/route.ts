@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth/auth-options";
 import { ApiError } from "@/lib/api";
-import { createServerComponentClient } from "@/lib/api/server-client";
+import { createApiRouteClient } from "@/lib/api/server-client";
+import { getBackendToken } from "@/lib/auth/backend-token";
 import { safeError } from "@/lib/safe-error";
 
 // Force dynamic rendering for routes using auth
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
     }
 
     // Create API client with authentication
-    const apiClient = createServerComponentClient(session);
+    const apiClient = createApiRouteClient((await getBackendToken()) ?? undefined);
     
     // Forward the request to the backend prompts service
     const response = await apiClient.post(
