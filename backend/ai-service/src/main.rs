@@ -1,6 +1,8 @@
 use aws_lambda_events::event::cloudwatch_events::CloudWatchEvent;
 use journal_common::lambda_runtime::{run, service_fn, Error, LambdaEvent};
-use aws_sdk_dynamodb::types::AttributeValue;
+use aws_sdk_dynamodb::error::DisplayErrorContext;
+use aws_sdk_dynamodb::operation::transact_write_items::TransactWriteItemsError;
+use aws_sdk_dynamodb::types::{AttributeValue, Put, TransactWriteItem, Update};
 use journal_common::{
     chrono, get_dynamo_client, publish_event, serde_json, JournalError,
 };
@@ -321,30 +323,14 @@ async fn analyze_entry(
     }
 }
 
+/// Save the analysis only if its entry still exists. Returns `false` when the
+/// entry (or the whole account) was deleted while the model was running.
 async fn save_analysis(
+    dynamo_client: &aws_sdk_dynamodb::Client,
+    entries_table: &str,
+    insights_table: &str,
     analysis: &EntryAnalysis,
-) -> Result<(), JournalError> {
-    let dynamo_client = get_dynamo_client().await;
-    let table_name = std::env::var("ENTRIES_TABLE").unwrap_or_else(|_| "reflekt-entries".to_string());
-    
-    // Update entry with sentiment score
-    let result = dynamo_client
-        .update_item()
-        .table_name(table_name)
-        .key("id", AttributeValue::S(analysis.entry_id.clone()))
-        .key("tenant_id", AttributeValue::S(analysis.tenant_id.clone()))
-        .update_expression("SET sentiment_score = :score")
-        .expression_attribute_values(":score", AttributeValue::N(analysis.sentiment_score.to_string()))
-        .send()
-        .await;
-    
-    if let Err(e) = result {
-        return Err(JournalError::DatabaseError(format!("Failed to update entry with sentiment: {}", e)));
-    }
-    
-    // Save to insights table
-    let insights_table = std::env::var("INSIGHTS_TABLE").unwrap_or_else(|_| "reflekt-insights".to_string());
-    
+) -> Result<bool, JournalError> {
     let mut item = HashMap::new();
     item.insert("entry_id".to_string(), AttributeValue::S(analysis.entry_id.clone()));
     item.insert("tenant_id".to_string(), AttributeValue::S(analysis.tenant_id.clone()));
@@ -377,18 +363,50 @@ async fn save_analysis(
     let timestamp = chrono::Utc::now().to_rfc3339();
     item.insert("created_at".to_string(), AttributeValue::S(timestamp));
     
-    let result = dynamo_client
-        .put_item()
+    // One transaction: score the entry and store the insights, or neither.
+    // Without the condition, UpdateItem would recreate a deleted entry.
+    let update = Update::builder()
+        .table_name(entries_table)
+        .key("id", AttributeValue::S(analysis.entry_id.clone()))
+        .key("tenant_id", AttributeValue::S(analysis.tenant_id.clone()))
+        .update_expression("SET sentiment_score = :score")
+        .condition_expression("user_id = :user")
+        .expression_attribute_values(":score", AttributeValue::N(analysis.sentiment_score.to_string()))
+        .expression_attribute_values(":user", AttributeValue::S(analysis.user_id.clone()))
+        .build()
+        .map_err(|e| JournalError::DatabaseError(format!("Failed to build entry update: {}", e)))?;
+    let put = Put::builder()
         .table_name(insights_table)
         .set_item(Some(item))
+        .build()
+        .map_err(|e| JournalError::DatabaseError(format!("Failed to build insights write: {}", e)))?;
+
+    let result = dynamo_client
+        .transact_write_items()
+        .transact_items(TransactWriteItem::builder().update(update).build())
+        .transact_items(TransactWriteItem::builder().put(put).build())
         .send()
         .await;
-    
-    if let Err(e) = result {
-        return Err(JournalError::DatabaseError(format!("Failed to save insights: {}", e)));
+
+    match result {
+        Ok(_) => Ok(true),
+        Err(e) if entry_is_gone(e.as_service_error()) => Ok(false),
+        Err(e) => Err(JournalError::DatabaseError(format!(
+            "Failed to save insights: {}",
+            DisplayErrorContext(&e)
+        ))),
     }
-    
-    Ok(())
+}
+
+/// True when the transaction was cancelled by the entry's ownership condition.
+fn entry_is_gone(error: Option<&TransactWriteItemsError>) -> bool {
+    match error {
+        Some(TransactWriteItemsError::TransactionCanceledException(cancelled)) => cancelled
+            .cancellation_reasons()
+            .first()
+            .is_some_and(|reason| reason.code() == Some("ConditionalCheckFailed")),
+        _ => false,
+    }
 }
 
 async fn handler(
@@ -424,9 +442,19 @@ async fn handler(
     };
     
     // Save analysis results
-    if let Err(e) = save_analysis(&analysis).await {
-        tracing::error!("Failed to save analysis: {}", e);
-        return Err(Box::new(e));
+    let dynamo_client = get_dynamo_client().await;
+    let entries_table = std::env::var("ENTRIES_TABLE").unwrap_or_else(|_| "reflekt-entries".to_string());
+    let insights_table = std::env::var("INSIGHTS_TABLE").unwrap_or_else(|_| "reflekt-insights".to_string());
+    match save_analysis(&dynamo_client, &entries_table, &insights_table, &analysis).await {
+        Ok(true) => {}
+        Ok(false) => {
+            tracing::info!("Entry {} was deleted; discarding its analysis", analysis.entry_id);
+            return Ok(());
+        }
+        Err(e) => {
+            tracing::error!("Failed to save analysis: {}", e);
+            return Err(Box::new(e));
+        }
     }
     
     // Publish event for insights ready
@@ -469,4 +497,112 @@ async fn main() -> Result<(), Error> {
         .init();
 
     run(service_fn(handler)).await
+}
+
+/// `DYNAMODB_LOCAL_URL=http://127.0.0.1:8765 cargo test -- --ignored`
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aws_sdk_dynamodb::config::{BehaviorVersion, Builder, Credentials, Region};
+    use aws_sdk_dynamodb::types::{
+        AttributeDefinition, BillingMode, KeySchemaElement, KeyType, ScalarAttributeType,
+    };
+    use aws_sdk_dynamodb::Client;
+
+    fn local_client() -> Client {
+        let url = std::env::var("DYNAMODB_LOCAL_URL").expect("DYNAMODB_LOCAL_URL");
+        assert!(
+            url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:"),
+            "refusing to run against a non-local endpoint"
+        );
+        Client::from_conf(
+            Builder::new()
+                .behavior_version(BehaviorVersion::latest())
+                .region(Region::new("us-east-1"))
+                .endpoint_url(url)
+                .credentials_provider(Credentials::new("local", "local", None, None, "test"))
+                .build(),
+        )
+    }
+
+    async fn create_table(client: &Client, table: &str, hash: &str) {
+        let mut request = client
+            .create_table()
+            .table_name(table)
+            .billing_mode(BillingMode::PayPerRequest);
+        for (name, kind) in [(hash, KeyType::Hash), ("tenant_id", KeyType::Range)] {
+            request = request
+                .key_schema(
+                    KeySchemaElement::builder()
+                        .attribute_name(name)
+                        .key_type(kind)
+                        .build()
+                        .unwrap(),
+                )
+                .attribute_definitions(
+                    AttributeDefinition::builder()
+                        .attribute_name(name)
+                        .attribute_type(ScalarAttributeType::S)
+                        .build()
+                        .unwrap(),
+                );
+        }
+        request.send().await.unwrap();
+    }
+
+    async fn count(client: &Client, table: &str) -> i32 {
+        client
+            .scan()
+            .table_name(table)
+            .consistent_read(true)
+            .send()
+            .await
+            .unwrap()
+            .count()
+    }
+
+    #[tokio::test]
+    #[ignore = "needs DynamoDB Local"]
+    async fn analysis_of_a_deleted_entry_is_discarded() {
+        let client = local_client();
+        let run = journal_common::uuid::Uuid::new_v4();
+        let (entries, insights) = (format!("entries-{run}"), format!("insights-{run}"));
+        create_table(&client, &entries, "id").await;
+        create_table(&client, &insights, "entry_id").await;
+        let analysis = EntryAnalysis {
+            entry_id: "e1".into(),
+            tenant_id: "default".into(),
+            user_id: "alice".into(),
+            sentiment: "neutral".into(),
+            sentiment_score: 0.5,
+            keywords: vec![],
+            suggested_categories: vec![],
+            insights: None,
+            reflections: None,
+            provider: "test".into(),
+        };
+
+        // The entry no longer exists: nothing may be written or recreated.
+        let saved = save_analysis(&client, &entries, &insights, &analysis).await;
+        assert!(!saved.unwrap());
+        assert_eq!(count(&client, &entries).await, 0);
+        assert_eq!(count(&client, &insights).await, 0);
+
+        client
+            .put_item()
+            .table_name(&entries)
+            .item("id", AttributeValue::S("e1".into()))
+            .item("tenant_id", AttributeValue::S("default".into()))
+            .item("user_id", AttributeValue::S("alice".into()))
+            .send()
+            .await
+            .unwrap();
+        let saved = save_analysis(&client, &entries, &insights, &analysis).await;
+        assert!(saved.unwrap());
+        assert_eq!(count(&client, &insights).await, 1);
+
+        for table in [&entries, &insights] {
+            client.delete_table().table_name(table).send().await.unwrap();
+        }
+    }
 }

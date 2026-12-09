@@ -1,5 +1,8 @@
+mod deletion;
+
 use aws_lambda_events::apigw::{ApiGatewayProxyRequest, ApiGatewayProxyResponse};
 use aws_sdk_dynamodb::types::AttributeValue;
+use deletion::delete_entry_and_insights;
 use journal_common::{
     base64, chrono, error_response, extract_tenant_context, get_dynamo_client,
     json_response, lambda_runtime::{run, service_fn, Error, LambdaEvent},
@@ -624,14 +627,19 @@ async fn delete_entry(
                         return Ok(error_response(403, &JournalError::AuthError("Not authorized to delete this entry".into())));
                     }
                     
-                    // Delete entry
-                    match dynamo_client
-                        .delete_item()
-                        .table_name(table_name)
-                        .key("id", AttributeValue::S(entry_id.to_string()))
-                        .key("tenant_id", AttributeValue::S(claims.tenant_id.clone()))
-                        .send()
-                        .await
+                    // Delete the entry together with any AI insights made from it
+                    let insights_table = std::env::var("INSIGHTS_TABLE")
+                        .unwrap_or_else(|_| "reflekt-insights".to_string());
+
+                    match delete_entry_and_insights(
+                        &dynamo_client,
+                        &table_name,
+                        &insights_table,
+                        entry_id,
+                        &claims.tenant_id,
+                        &claims.sub,
+                    )
+                    .await
                     {
                         Ok(_) => {
                             // Publish event
