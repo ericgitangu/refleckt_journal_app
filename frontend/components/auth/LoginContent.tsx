@@ -48,14 +48,6 @@ export function LoginContent() {
       {/* Auth buttons */}
       <div className="flex flex-col space-y-3">
         <Button
-          onClick={() => handleLogin("cognito")}
-          className="w-full border border-gray-800 dark:border-transparent"
-          disabled={isLoading}
-        >
-          Continue with Cognito
-        </Button>
-
-        <Button
           variant="outline"
           onClick={() => handleLogin("google")}
           className="w-full"
