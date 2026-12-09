@@ -111,7 +111,10 @@ export async function GET() {
         },
         timeout: 10000,
       });
-      return NextResponse.json(response.data);
+      // An empty table would leave the default tab blank.
+      return NextResponse.json(
+        response.data?.prompts?.length ? response.data : mockPrompts,
+      );
     } catch (backendError) {
       // Log the error but don't fail - use mock data instead
       console.warn(

@@ -40,7 +40,12 @@ export function GeneratePrompts({ category, onUse }: GeneratePromptsProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           category,
-          themes: themes.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 5),
+          // The backend accepts up to 5 themes of 60 characters each.
+          themes: themes
+            .split(",")
+            .map((t) => t.trim().slice(0, 60))
+            .filter(Boolean)
+            .slice(0, 5),
           mood: mood.trim() || undefined,
           count: 3,
         }),

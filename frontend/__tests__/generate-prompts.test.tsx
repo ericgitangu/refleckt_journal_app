@@ -33,6 +33,17 @@ describe("GeneratePrompts", () => {
     expect(onUse).toHaveBeenCalledWith("What did work teach you?");
   });
 
+  it("trims an over-long theme to what the backend accepts", async () => {
+    const fetchMock = jest.fn(() => reply(200, { prompts: [] }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    render(<GeneratePrompts category="growth" onUse={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText("Themes"), { target: { value: "a".repeat(80) } });
+    fireEvent.click(screen.getByRole("button", { name: "Generate prompts" }));
+    await screen.findByRole("button", { name: "Generate prompts" });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string).themes).toEqual(["a".repeat(60)]);
+  });
+
   it("says what to do when generation fails", async () => {
     global.fetch = jest.fn(() => reply(429, {})) as unknown as typeof fetch;
     render(<GeneratePrompts category="growth" onUse={jest.fn()} />);
