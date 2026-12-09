@@ -5,6 +5,7 @@ import { getBackendToken } from "@/lib/auth/backend-token";
 import { calculateGamificationStats } from "@/lib/gamification-calculator";
 import type { Entry } from "@/types/entries";
 import axios from "axios";
+import { safeError } from "@/lib/safe-error";
 
 // Force dynamic rendering for routes using auth
 export const dynamic = "force-dynamic";
@@ -94,7 +95,7 @@ export async function GET() {
       );
     }
   } catch (error) {
-    console.error("Gamification stats API error:", error);
+    console.error("Gamification stats API error:", safeError(error));
     return NextResponse.json(
       { error: "Failed to fetch gamification stats" },
       { status: 500 }

@@ -6,6 +6,7 @@ import { POINTS_CONFIG } from "@/types/gamification";
 import type { Entry } from "@/types/entries";
 import type { PointsTransaction } from "@/types/gamification";
 import axios from "axios";
+import { safeError } from "@/lib/safe-error";
 
 // Force dynamic rendering for routes using auth
 export const dynamic = "force-dynamic";
@@ -149,7 +150,7 @@ export async function GET(req: Request) {
       return NextResponse.json([]);
     }
   } catch (error) {
-    console.error("Gamification transactions API error:", error);
+    console.error("Gamification transactions API error:", safeError(error));
     return NextResponse.json(
       { error: "Failed to fetch transactions" },
       { status: 500 }

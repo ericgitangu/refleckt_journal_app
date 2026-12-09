@@ -1,6 +1,7 @@
 import type { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import CognitoProvider from "next-auth/providers/cognito";
+import { safeError } from "@/lib/safe-error";
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -79,7 +80,7 @@ export const authOptions: NextAuthOptions = {
           return url;
         }
       } catch (e) {
-        console.error("Error parsing redirect URL:", e);
+        console.error("Error parsing redirect URL:", safeError(e));
       }
 
       return baseUrl;

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { shouldUseMockData } from "@/lib/mock-utils";
 import { getBackendToken } from "@/lib/auth/backend-token";
 import axios from "axios";
+import { safeError } from "@/lib/safe-error";
 
 // Backend API URL
 const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.API_BASE_URL || "";
@@ -85,14 +86,14 @@ export async function GET() {
       // Log the error but don't fail - use mock data instead
       console.warn(
         "Failed to fetch random prompt from backend, using mock data:",
-        backendError,
+        safeError(backendError),
       );
 
       // Return mock data as fallback
       return NextResponse.json(getRandomMockPrompt());
     }
   } catch (error) {
-    console.error("Random prompt API error:", error);
+    console.error("Random prompt API error:", safeError(error));
     // Still return the mock prompt as fallback in case of any errors
     return NextResponse.json(getRandomMockPrompt());
   }

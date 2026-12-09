@@ -3,6 +3,7 @@ import { apiRequest, handleApiError } from "@/lib/api-utils";
 import { shouldUseMockData } from "@/lib/mock-utils";
 import { getBackendToken } from "@/lib/auth/backend-token";
 import axios from "axios";
+import { safeError } from "@/lib/safe-error";
 
 // Backend API URL
 const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.API_BASE_URL || "";
@@ -115,14 +116,14 @@ export async function GET() {
       // Log the error but don't fail - use mock data instead
       console.warn(
         "Failed to fetch prompts from backend, using mock data:",
-        backendError,
+        safeError(backendError),
       );
 
       // Return mock data as fallback
       return NextResponse.json(mockPrompts);
     }
   } catch (error) {
-    console.error("Prompts API error:", error);
+    console.error("Prompts API error:", safeError(error));
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 },

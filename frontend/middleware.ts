@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/dist/server/web/spec-extension/request";
 import { getToken } from "next-auth/jwt";
+import { safeError } from "@/lib/safe-error";
 
 // Public routes that don't require authentication. Link-preview crawlers get
 // the same access as any signed-out visitor: these pages and the static assets.
@@ -154,7 +155,7 @@ export async function middleware(request: NextRequest) {
 
     return response;
   } catch (error) {
-    console.error("[Middleware] Auth error:", error);
+    console.error("[Middleware] Auth error:", safeError(error));
 
     // Redirect to login with error on auth failure
     const loginUrl = new URL("/login", request.url);

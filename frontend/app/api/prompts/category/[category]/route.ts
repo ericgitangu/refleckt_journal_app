@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { shouldUseMockData } from "@/lib/mock-utils";
 import { getBackendToken } from "@/lib/auth/backend-token";
 import axios from "axios";
+import { safeError } from "@/lib/safe-error";
 
 // Backend API URL
 const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.API_BASE_URL || "";
@@ -156,7 +157,7 @@ export async function GET(
       // Log the error but don't fail - use mock data instead
       console.warn(
         `Failed to fetch ${category} prompts from backend, using mock data:`,
-        backendError,
+        safeError(backendError),
       );
 
       // Return mock data as fallback
@@ -168,7 +169,7 @@ export async function GET(
       return NextResponse.json({ prompts });
     }
   } catch (error) {
-    console.error("Category prompts API error:", error);
+    console.error("Category prompts API error:", safeError(error));
 
     // Still return mock data as fallback in case of any errors
     const prompts =

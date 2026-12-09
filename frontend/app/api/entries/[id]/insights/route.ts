@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth/auth-options";
 import { ApiError } from "@/lib/api";
 import { createServerComponentClient } from "@/lib/api/server-client";
 import { cacheInsights } from "@/lib/offline/insights-cache";
+import { safeError } from "@/lib/safe-error";
 
 // Force dynamic rendering for routes using auth
 export const dynamic = "force-dynamic";
@@ -51,7 +52,7 @@ export async function GET(
     // Return the insights data
     return NextResponse.json(response.data);
   } catch (error) {
-    console.error("Error fetching entry insights:", error);
+    console.error("Error fetching entry insights:", safeError(error));
 
     // Handle specific error status codes
     if (error instanceof ApiError) {
@@ -74,7 +75,7 @@ export async function GET(
             });
           }
         } catch (cacheError) {
-          console.error("Cache retrieval error:", cacheError);
+          console.error("Cache retrieval error:", safeError(cacheError));
         }
         
         return NextResponse.json(
@@ -139,7 +140,7 @@ export async function POST(
     // Return the generated insights
     return NextResponse.json(response.data, { status: 201 });
   } catch (error) {
-    console.error("Error generating entry insights:", error);
+    console.error("Error generating entry insights:", safeError(error));
 
     // Handle specific error status codes
     if (error instanceof ApiError) {

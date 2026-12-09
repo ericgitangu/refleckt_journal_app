@@ -6,6 +6,7 @@ import { ACHIEVEMENTS_CONFIG } from "@/types/gamification";
 import { calculateAchievements } from "@/lib/gamification-calculator";
 import type { Entry } from "@/types/entries";
 import axios from "axios";
+import { safeError } from "@/lib/safe-error";
 
 // Force dynamic rendering for routes using auth
 export const dynamic = "force-dynamic";
@@ -100,7 +101,7 @@ export async function GET() {
       return NextResponse.json(getDefaultAchievements());
     }
   } catch (error) {
-    console.error("Gamification achievements API error:", error);
+    console.error("Gamification achievements API error:", safeError(error));
     return NextResponse.json(
       { error: "Failed to fetch achievements" },
       { status: 500 }

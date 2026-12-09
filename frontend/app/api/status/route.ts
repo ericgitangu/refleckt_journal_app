@@ -19,6 +19,7 @@ import type {
   UptimeDataPoint,
   StatusCheckOptions,
 } from "@/types/status";
+import { safeError } from "@/lib/safe-error";
 
 // Cache configuration
 const CACHE_TTL_MS = 30000; // 30 seconds
@@ -509,7 +510,7 @@ async function fetchAIMetrics(token?: string): Promise<AIServiceMetrics> {
       };
     }
   } catch (error) {
-    console.warn("Failed to fetch AI metrics:", error);
+    console.warn("Failed to fetch AI metrics:", safeError(error));
   }
 
   return defaultMetrics;
@@ -559,7 +560,7 @@ async function fetchPromptsMetrics(token?: string): Promise<PromptsMetrics> {
       };
     }
   } catch (error) {
-    console.warn("Failed to fetch prompts metrics:", error);
+    console.warn("Failed to fetch prompts metrics:", safeError(error));
   }
 
   return defaultMetrics;
@@ -632,7 +633,7 @@ async function fetchAnalyticsMetrics(token?: string): Promise<AnalyticsMetrics> 
       };
     }
   } catch (error) {
-    console.warn("Failed to fetch analytics metrics:", error);
+    console.warn("Failed to fetch analytics metrics:", safeError(error));
   }
 
   return defaultMetrics;
@@ -834,7 +835,7 @@ export async function GET(request: Request) {
       },
     );
   } catch (error) {
-    console.error("Status check failed:", error);
+    console.error("Status check failed:", safeError(error));
 
     // Return stale cache if available
     if (statusCache && now - statusCache.timestamp < STALE_TTL_MS) {

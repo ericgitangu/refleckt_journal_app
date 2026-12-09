@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/auth-options";
 import { getBackendToken } from "@/lib/auth/backend-token";
 import axios from "axios";
+import { safeError } from "@/lib/safe-error";
 
 // Backend API URL
 const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.API_BASE_URL || "";
@@ -43,7 +44,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json(response.data);
   } catch (error) {
-    console.error("Analytics API error:", error);
+    console.error("Analytics API error:", safeError(error));
 
     // Return a structured error response, not mock data
     return NextResponse.json(
@@ -84,7 +85,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json(response.data);
   } catch (error) {
-    console.error("Analytics POST error:", error);
+    console.error("Analytics POST error:", safeError(error));
     return NextResponse.json(
       { error: "Failed to request analytics computation" },
       { status: 500 }

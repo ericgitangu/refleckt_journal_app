@@ -230,7 +230,8 @@ fn get_anthropic_api_key() -> Result<String, Error> {
 }
 
 async fn handle_request(event: Request) -> Result<impl IntoResponse, Error> {
-    info!("Received request: {:?}", event);
+    // Never log the whole event: its headers carry the bearer token.
+    info!("Received request: {} {}", event.method(), event.uri().path());
 
     // Extract path and parts
     let path = event.uri().path();
