@@ -42,7 +42,7 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>
-          You sign in with Google or with Amazon Cognito. We never receive or
+          You sign in with Google. We never receive or
           store your Google password.
         </p>
         <h3>Google</h3>
@@ -61,13 +61,6 @@ const sections: LegalSection[] = [
           or any other Google data. We use Google&rsquo;s response only to sign
           you in. We don&rsquo;t keep the access tokens Google issues, and we
           don&rsquo;t ask for access while you&rsquo;re away.
-        </p>
-        <h3>Amazon Cognito</h3>
-        <p>
-          If you use Cognito, your account is held in an Amazon Cognito user
-          pool. We receive your account identifier, email address and, if your
-          account has them, your name and picture. Cognito handles your
-          password; the app never sees it.
         </p>
         <h3>How we use it</h3>
         <p>
@@ -218,8 +211,7 @@ const sections: LegalSection[] = [
             When you save a new entry or edit one, its title and text are sent
             automatically to an outside AI provider
           </strong>{" "}
-          to produce the insights described above. The provider is Anthropic or
-          OpenAI, depending on how the service is set up.
+          to produce the insights described above. The provider is Anthropic.
         </p>
         <p>
           The &ldquo;Show AI Insights&rdquo; setting controls whether you see the
@@ -230,16 +222,12 @@ const sections: LegalSection[] = [
           chosen for the request are sent to the AI provider.
         </p>
         <p>
-          Both providers say that by default they don&rsquo;t use data sent
-          through their business APIs to train their models. They keep it for a
-          limited time, generally up to 30 days, and longer where needed for
-          safety, abuse or legal reasons. See{" "}
+          Anthropic says that by default it doesn&rsquo;t use data sent through
+          its business API to train its models. It keeps that data for a limited
+          time, generally up to 30 days, and longer where needed for safety,
+          abuse or legal reasons. See{" "}
           <ExternalLink href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">
             Anthropic&rsquo;s retention policy
-          </ExternalLink>{" "}
-          and{" "}
-          <ExternalLink href="https://developers.openai.com/api/docs/guides/your-data">
-            OpenAI&rsquo;s data controls
           </ExternalLink>
           .
         </p>
@@ -267,14 +255,13 @@ const sections: LegalSection[] = [
           <li>
             <strong>Amazon Web Services</strong> runs our servers and database,
             moves entries between parts of the system for processing, keeps
-            server logs, and provides Cognito sign-in.
+            server logs.
           </li>
           <li>
             <strong>Google</strong> provides Google sign-in.
           </li>
           <li>
-            <strong>Anthropic or OpenAI</strong> analyses entry text, as
-            described above.
+            <strong>Anthropic</strong> analyses entry text, as described above.
           </li>
         </ul>
         <p>
@@ -348,7 +335,7 @@ const sections: LegalSection[] = [
           <li>
             Your database records are encrypted at rest by Amazon DynamoDB.
           </li>
-          <li>Sign-in is handled by Google or Amazon Cognito.</li>
+          <li>Sign-in is handled by Google.</li>
           <li>
             Requests to our servers need a signed token that expires after 24
             hours, and requests to read, change or delete an entry are checked
@@ -383,9 +370,8 @@ const sections: LegalSection[] = [
           made from it. Points you earned for writing it stay on your account.
         </li>
         <li>
-          <strong>Server logs</strong> don&rsquo;t yet have a fixed deletion
-          schedule, and deleting your account does not remove them. Logs written
-          before 10 December 2026 may include your email address.
+          <strong>Server logs</strong> are deleted after 30 days. Deleting your
+          account does not remove them sooner.
         </li>
         <li>
           <strong>Your sign-in session</strong> lasts up to 30 days.
@@ -412,8 +398,7 @@ const sections: LegalSection[] = [
         </ol>
         <p>
           This permanently erases your entries, AI results, categories, settings
-          and rewards records from our database, and your Cognito account if you
-          have one. It happens straight away and can&rsquo;t be undone. If any
+          and rewards records from our database. It happens straight away and can&rsquo;t be undone. If any
           part of it fails, the app tells you the account was not fully deleted,
           and you can safely try again.
         </p>
@@ -425,8 +410,8 @@ const sections: LegalSection[] = [
           something by law, we&rsquo;ll tell you why.
         </p>
         <p>
-          Server logs are not removed, and copies already held by our AI provider
-          are removed on its own schedule. You can also remove the app from your
+          Server logs expire after 30 days, and copies already held by our AI
+          provider are removed on its own schedule. You can also remove the app from your
           Google Account and clear this site&rsquo;s data in your browser.
         </p>
       </>
@@ -581,7 +566,7 @@ export default function PrivacyPage() {
       }
       summary={[
         "From Google we get only your account ID, name, email address and profile picture.",
-        "When you save or edit an entry, its title and text are sent to an AI provider (Anthropic or OpenAI) for analysis.",
+        "When you save or edit an entry, its title and text are sent to an AI provider (Anthropic) for analysis.",
         "We don't sell your data or use advertising or analytics trackers.",
         "Your journal is encrypted at rest, but not end-to-end: we are technically able to read it.",
         <>
