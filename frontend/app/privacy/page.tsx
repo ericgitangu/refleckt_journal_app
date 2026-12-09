@@ -58,9 +58,9 @@ const sections: LegalSection[] = [
         </ul>
         <p>
           We don&rsquo;t ask for access to your Gmail, Drive, Calendar, contacts
-          or any other Google data. Google also issues sign-in tokens, including
-          one that allows access to be renewed. They are kept with your sign-in
-          session.
+          or any other Google data. We use Google&rsquo;s response only to sign
+          you in. We don&rsquo;t keep the access tokens Google issues, and we
+          don&rsquo;t ask for access while you&rsquo;re away.
         </p>
         <h3>Amazon Cognito</h3>
         <p>
@@ -75,8 +75,8 @@ const sections: LegalSection[] = [
           to link your journal to your account. Your name, email and picture are
           kept in an encrypted session cookie in your browser. The records in our
           database are linked to your account identifier. Your email address is
-          also included in the signed token the app sends to our servers, and can
-          appear in server logs.
+          also included in the signed token our website sends to our servers.
+          That token is not handed to your browser.
         </p>
         <h3>Google API Services User Data Policy</h3>
         <p>
@@ -115,10 +115,6 @@ const sections: LegalSection[] = [
           <li>
             Settings, such as theme, display options and reminder preferences.
           </li>
-          <li>
-            If you use the delete account option, the reason you pick and any
-            comments you add.
-          </li>
         </ul>
         <h3>What the app creates from it</h3>
         <ul>
@@ -134,7 +130,8 @@ const sections: LegalSection[] = [
         <p>
           Our hosting providers receive your IP address and browser details when
           you connect. Server logs record requests and errors, and can include
-          your email address or account identifier.
+          your account identifier. We don&rsquo;t write your email address or
+          sign-in tokens to them.
         </p>
         <p>
           The app doesn&rsquo;t ask for your location or payment details.
@@ -166,9 +163,9 @@ const sections: LegalSection[] = [
         </p>
         <p>
           If you don&rsquo;t want something processed this way, please leave it
-          out. You can withdraw consent at any time by deleting the entry and
-          asking us to erase anything derived from it. Withdrawing doesn&rsquo;t
-          affect processing that already happened.
+          out. You can withdraw consent at any time by deleting the entry, which
+          also deletes the AI results made from it, or by deleting your account.
+          Withdrawing doesn&rsquo;t affect processing that already happened.
         </p>
       </>
     ),
@@ -382,13 +379,13 @@ const sections: LegalSection[] = [
           own.
         </li>
         <li>
-          <strong>Deleting an entry</strong> removes the entry from our database.
-          AI results and reward records created from it can remain until you ask
-          us to erase them.
+          <strong>Deleting an entry</strong> removes the entry and the AI results
+          made from it. Points you earned for writing it stay on your account.
         </li>
         <li>
           <strong>Server logs</strong> don&rsquo;t yet have a fixed deletion
-          schedule.
+          schedule, and deleting your account does not remove them. Logs written
+          before 10 December 2026 may include your email address.
         </li>
         <li>
           <strong>Your sign-in session</strong> lasts up to 30 days.
@@ -405,38 +402,32 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>
-          You can delete individual entries in the app at any time. To have your
-          account and all your data erased, ask us by email.
+          You can delete individual entries, or your whole account, in the app at
+          any time. To delete your account:
         </p>
         <ol>
-          <li>
-            Email <ContactLink subject="Delete my Reflekt Journal data" /> from
-            the address you sign in with, with the subject &ldquo;Delete my
-            Reflekt Journal data&rdquo;.
-          </li>
-          <li>
-            We confirm the request came from you. We may ask a follow-up question
-            if we can&rsquo;t tell.
-          </li>
-          <li>
-            We erase your entries, AI results, categories, settings and rewards
-            records, and your Cognito account if you have one.
-          </li>
-          <li>
-            We email you when it&rsquo;s done, within 30 days of your request. If
-            we need longer, or must keep something by law, we&rsquo;ll tell you
-            why.
-          </li>
+          <li>Sign in, open Settings and go to the Account tab.</li>
+          <li>Choose Delete Account.</li>
+          <li>Type your email address to confirm.</li>
         </ol>
         <p>
-          Please use this email process even if you have used the Delete Account
-          button in Settings. The button does not currently guarantee that
-          everything on our servers is erased.
+          This permanently erases your entries, AI results, categories, settings
+          and rewards records from our database, and your Cognito account if you
+          have one. It happens straight away and can&rsquo;t be undone. If any
+          part of it fails, the app tells you the account was not fully deleted,
+          and you can safely try again.
         </p>
         <p>
-          Copies already held by our AI provider are removed on its own schedule.
-          After we finish, you can also remove the app from your Google Account
-          and clear this site&rsquo;s data in your browser.
+          If you can&rsquo;t sign in, or deletion keeps failing, email{" "}
+          <ContactLink subject="Delete my Reflekt Journal data" /> from the
+          address you sign in with. We confirm the request came from you and
+          erase your data within 30 days. If we need longer, or must keep
+          something by law, we&rsquo;ll tell you why.
+        </p>
+        <p>
+          Server logs are not removed, and copies already held by our AI provider
+          are removed on its own schedule. You can also remove the app from your
+          Google Account and clear this site&rsquo;s data in your browser.
         </p>
       </>
     ),
@@ -531,8 +522,9 @@ const sections: LegalSection[] = [
           for the purposes above and disclose it only to the service providers
           listed above. We have not sold or shared it for cross-context
           behavioural advertising, including for anyone under 16, and we use
-          sensitive information only to provide the service. You can ask to know,
-          correct or delete your information using the email process above.
+          sensitive information only to provide the service. You can delete your
+          information in Settings, or email us to ask to know, correct or delete
+          it.
         </p>
       </>
     ),
@@ -593,11 +585,11 @@ export default function PrivacyPage() {
         "We don't sell your data or use advertising or analytics trackers.",
         "Your journal is encrypted at rest, but not end-to-end: we are technically able to read it.",
         <>
-          To have everything deleted,{" "}
+          You can{" "}
           <a href="#deletion" className={LEGAL_LINK_CLASS}>
-            email us
-          </a>
-          .
+            delete your account and data
+          </a>{" "}
+          yourself in Settings.
         </>,
       ]}
       sections={sections}
