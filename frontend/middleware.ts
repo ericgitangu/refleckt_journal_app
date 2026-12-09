@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/dist/server/web/spec-extension/request";
 import { getToken } from "next-auth/jwt";
 
-// Public routes that don't require authentication
+// Public routes that don't require authentication. Link-preview crawlers get
+// the same access as any signed-out visitor: these pages and the static assets.
 const publicRoutes = [
   "/", // Root path
   "/api/health",
@@ -35,23 +36,6 @@ const staticAssets = [
 
 // API routes that need special handling
 const apiRoutes = ["/api/auth", "/api/trpc"];
-
-// Social media crawler bot user agents to allow
-const socialBots = [
-  "facebookexternalhit",
-  "linkedinbot",
-  "twitterbot",
-  "whatsapp",
-  "telegrambot",
-  "pinterest",
-  "vkshare",
-  "facebot",
-  "outbrain",
-  "w3c_validator",
-  "slackbot",
-  "embedly",
-  "snapchat",
-];
 
 // AWS X-Ray headers
 const AWS_HEADERS = [
@@ -87,18 +71,6 @@ export async function middleware(request: NextRequest) {
   // Log the request in development for debugging
   if (process.env.NODE_ENV === "development") {
     console.log(`[Middleware] Processing ${request.method} ${pathname}`);
-  }
-
-  // FIRST - Check for social media bots and allow them through with caching
-  const userAgent = request.headers.get("user-agent")?.toLowerCase() || "";
-  const isSocialBot = socialBots.some((bot) => userAgent.includes(bot));
-
-  if (isSocialBot) {
-    console.log(`[Middleware] Allowing social bot: ${userAgent}`);
-    const response = NextResponse.next();
-    // Add cache headers for good SEO
-    response.headers.set("Cache-Control", "public, max-age=3600");
-    return response;
   }
 
   // Handle preflight requests
