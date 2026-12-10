@@ -570,11 +570,7 @@ Key configuration options:
 
 ## 📝 API Documentation
 
-API documentation is available after deployment:
-
-- REST API documentation: `https://<api-id>.execute-api.<region>.amazonaws.com/<stage>/api-docs`
-
-For detailed API specifications, see our [API Documentation](./infrastructure/docs/api.md).
+The API does not serve a Swagger or ReDoc page. The deployed routes and their base URL are listed in the [API Documentation](./infrastructure/docs/api.md).
 
 ## 🔄 Service Communication
 
