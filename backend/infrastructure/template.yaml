@@ -497,9 +497,18 @@ Resources:
         Variables:
           ANTHROPIC_MODEL: claude-haiku-5-5
           ANTHROPIC_API_KEY: !Ref AnthropicApiKey
+          USAGE_TABLE: !Ref UsageTable
+          # Most generations all free users together can make in a day.
+          DAILY_GENERATION_CEILING: '500'
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref PromptsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt UsageTable.Arn
       Events:
         ListPrompts:
           Type: Api
@@ -684,6 +693,26 @@ Resources:
               KeyType: HASH
           Projection:
             ProjectionType: ALL
+
+  # Daily prompt-generation counts and plans. Counters expire on their own.
+  UsageTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub reflekt-usage-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: owner
+          AttributeType: S
+        - AttributeName: item
+          AttributeType: S
+      KeySchema:
+        - AttributeName: owner
+          KeyType: HASH
+        - AttributeName: item
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
 
   GamificationTable:
     Type: AWS::DynamoDB::Table

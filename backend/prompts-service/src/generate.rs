@@ -78,7 +78,7 @@ pub fn anthropic_request(model: &str, brief: &Brief) -> Value {
 
     json!({
         "model": model,
-        "max_tokens": 1024,
+        "max_tokens": 600,
         "thinking": { "type": "disabled" },
         "output_config": {
             "effort": "low",

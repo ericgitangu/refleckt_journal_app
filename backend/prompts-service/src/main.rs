@@ -12,11 +12,16 @@ use tracing::{error, info, warn};
 use uuid::Uuid;
 
 mod generate;
+mod quota;
 mod routes;
+mod usage;
 
 use generate::{Brief, GeneratePromptRequest};
+use quota::{Allowance, Refusal};
+use usage::DynamoUsage;
 
 const PROMPTS_TABLE: &str = "PROMPTS_TABLE";
+const USAGE_TABLE: &str = "USAGE_TABLE";
 
 // Error types
 #[derive(Debug)]
@@ -176,7 +181,10 @@ async fn handle_request(event: Request) -> Result<impl IntoResponse, Error> {
             };
 
             match generate_request.validate() {
-                Ok(brief) => generate_prompts(brief).await,
+                Ok(brief) => {
+                    let owner = format!("{}#{}", claims.tenant_id, claims.sub);
+                    generate_within_quota(client, &owner, is_admin, brief).await
+                }
                 Err(message) => Ok(create_error_response(
                     StatusCode::BAD_REQUEST,
                     message.to_string(),
@@ -280,29 +288,42 @@ async fn handle_request(event: Request) -> Result<impl IntoResponse, Error> {
     }
 }
 
-// Generate prompts with Anthropic. Nothing is written to the database.
-async fn generate_prompts(brief: Brief) -> Result<Response<Body>, Error> {
-    match request_prompts(&brief).await {
-        Ok(texts) => {
-            let now = chrono::Utc::now().to_rfc3339();
-            let prompts = texts
-                .into_iter()
-                .map(|text| Prompt {
-                    id: Uuid::new_v4().to_string(),
-                    text,
-                    category: brief.category.clone(),
-                    created_at: now.clone(),
-                    tags: None,
-                    generated: Some(true),
-                })
-                .collect();
-            Ok(create_json_response(
-                StatusCode::OK,
-                serde_json::to_string(&PromptsResponse { prompts })?,
-            ))
+// Claims one of today's generations, then generates.
+async fn generate_within_quota(
+    client: DynamoDbClient,
+    owner: &str,
+    is_admin: bool,
+    brief: Brief,
+) -> Result<Response<Body>, Error> {
+    let usage = DynamoUsage {
+        client,
+        table: env::var(USAGE_TABLE).expect("USAGE_TABLE must be set"),
+    };
+    let ceiling = env::var("DAILY_GENERATION_CEILING")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(quota::DEFAULT_CEILING);
+    let now = chrono::Utc::now();
+
+    let allowance = match quota::reserve(&usage, owner, is_admin, ceiling, now).await {
+        Ok(allowance) => allowance,
+        Err(refusal) => {
+            match &refusal {
+                Refusal::Unavailable(e) => error!("Could not check usage: {}", e),
+                Refusal::AtCapacity { .. } => warn!("Daily generation ceiling reached"),
+                Refusal::DailyLimit(_) => info!("Daily generation limit reached"),
+            }
+            return Ok(quota::refusal_response(&refusal, now));
         }
-        Err(e) => {
-            error!("Error generating prompts: {}", e);
+    };
+
+    match request_prompts(&brief).await {
+        Ok(texts) => generated_response(&brief, texts, &allowance),
+        Err(failure) => {
+            error!("Error generating prompts: {}", failure.reason);
+            if !failure.billed {
+                quota::refund(&usage, owner, &allowance).await;
+            }
             Ok(create_error_response(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "AI service temporarily unavailable".to_string(),
@@ -311,15 +332,46 @@ async fn generate_prompts(brief: Brief) -> Result<Response<Body>, Error> {
     }
 }
 
-async fn request_prompts(brief: &Brief) -> Result<Vec<String>, String> {
+// The generated prompts are not written to the database.
+fn generated_response(
+    brief: &Brief,
+    texts: Vec<String>,
+    allowance: &Allowance,
+) -> Result<Response<Body>, Error> {
+    let now = chrono::Utc::now().to_rfc3339();
+    let prompts: Vec<Prompt> = texts
+        .into_iter()
+        .map(|text| Prompt {
+            id: Uuid::new_v4().to_string(),
+            text,
+            category: brief.category.clone(),
+            created_at: now.clone(),
+            tags: None,
+            generated: Some(true),
+        })
+        .collect();
+    Ok(create_json_response(
+        StatusCode::OK,
+        serde_json::json!({ "prompts": prompts, "quota": allowance.to_json() }).to_string(),
+    ))
+}
+
+struct GenerationFailure {
+    reason: String,
+    /// Whether Anthropic produced a reply, and so charged for it.
+    billed: bool,
+}
+
+async fn request_prompts(brief: &Brief) -> Result<Vec<String>, GenerationFailure> {
+    let unbilled = |reason: String| GenerationFailure { reason, billed: false };
     let api_key = env::var("ANTHROPIC_API_KEY")
         .ok()
         .filter(|key| !key.is_empty())
-        .ok_or("ANTHROPIC_API_KEY is not set")?;
+        .ok_or_else(|| unbilled("ANTHROPIC_API_KEY is not set".to_string()))?;
     let model =
         env::var("ANTHROPIC_MODEL").unwrap_or_else(|_| generate::DEFAULT_MODEL.to_string());
 
-    let body: serde_json::Value = reqwest::Client::new()
+    let reply = reqwest::Client::new()
         .post("https://api.anthropic.com/v1/messages")
         .timeout(Duration::from_secs(20))
         .header("x-api-key", api_key)
@@ -327,12 +379,24 @@ async fn request_prompts(brief: &Brief) -> Result<Vec<String>, String> {
         .json(&generate::anthropic_request(&model, brief))
         .send()
         .await
-        .map_err(|e| format!("request failed: {}", e))?
-        .json()
-        .await
-        .map_err(|e| format!("unreadable reply: {}", e))?;
+        .map_err(|e| GenerationFailure {
+            // A request that timed out after being sent may still be charged.
+            billed: e.is_timeout() && !e.is_connect(),
+            reason: format!("request failed: {}", e),
+        })?;
+
+    let billed = reply.status().is_success();
+    let body: serde_json::Value = reply.json().await.map_err(|e| GenerationFailure {
+        reason: format!("unreadable reply: {}", e),
+        billed,
+    })?;
+    info!(
+        "Anthropic usage: input_tokens={} output_tokens={}",
+        body["usage"]["input_tokens"], body["usage"]["output_tokens"]
+    );
 
     generate::parse_prompts(&body, brief.count)
+        .map_err(|reason| GenerationFailure { reason, billed })
 }
 
 async fn get_prompt_by_id(

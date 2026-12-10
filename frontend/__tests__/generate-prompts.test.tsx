@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { GeneratePrompts } from "../components/prompts/generate-prompts";
 
@@ -42,6 +42,64 @@ describe("GeneratePrompts", () => {
     await screen.findByRole("button", { name: "Generate prompts" });
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(init.body as string).themes).toEqual(["a".repeat(60)]);
+  });
+
+  it("shows how many generations are left today", async () => {
+    global.fetch = jest.fn(() =>
+      reply(200, {
+        prompts: [{ id: "1", text: "What helped today?" }],
+        quota: { tier: "free", limit: 5, remaining: 4, resets_at: "2026-12-11T00:00:00Z" },
+      }),
+    ) as unknown as typeof fetch;
+    render(<GeneratePrompts category="growth" onUse={jest.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Generate prompts" }));
+    expect(await screen.findByText("4 of 5 left today.")).toBeInTheDocument();
+  });
+
+  const limitReached = () =>
+    reply(429, {
+      code: "daily_limit_reached",
+      quota: {
+        tier: "free",
+        limit: 5,
+        remaining: 0,
+        resets_at: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    });
+
+  it("lets you generate again once the limit resets", async () => {
+    jest.useFakeTimers();
+    global.fetch = jest.fn(limitReached) as unknown as typeof fetch;
+    render(<GeneratePrompts category="growth" onUse={jest.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Generate prompts" }));
+    await screen.findByRole("status");
+
+    act(() => {
+      jest.advanceTimersByTime(3_600_000);
+    });
+
+    expect(screen.getByRole("button", { name: "Generate prompts" })).toBeEnabled();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    jest.useRealTimers();
+  });
+
+  it("explains the daily limit and stops further requests", async () => {
+    global.fetch = jest.fn(limitReached) as unknown as typeof fetch;
+    render(<GeneratePrompts category="growth" onUse={jest.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Generate prompts" }));
+
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent("You've used all 5 of today's generations.");
+    expect(notice).toHaveTextContent("You get 5 more");
+    expect(screen.getByRole("button", { name: "Generate prompts" })).toBeDisabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says generation is full when the shared ceiling is hit", async () => {
+    global.fetch = jest.fn(() => reply(503, { code: "at_capacity" })) as unknown as typeof fetch;
+    render(<GeneratePrompts category="growth" onUse={jest.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Generate prompts" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("full for today");
   });
 
   it("says what to do when generation fails", async () => {
