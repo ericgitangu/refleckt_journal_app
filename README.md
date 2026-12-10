@@ -64,9 +64,16 @@ Analysis is asynchronous. Saving an entry publishes an event, the AI service pic
 
 Server logs are kept for 30 days.
 
-## Generation limits
+## Rate limiting and cost control
 
-Generating prompts calls a paid API, so it is capped per user per day (UTC).
+Generating prompts calls a paid API, so the question is not only "how fast can someone call this" but "what is the most it can cost, and who gets turned away when it reaches that". No single limit answers both, so there are several.
+
+| Layer | Protects against | How |
+| --- | --- | --- |
+| Request rate | Bursts and runaway clients | API Gateway throttles `POST /prompts/generate` to 1 request a second, burst of 5, across all users |
+| Per-user quota | One account draining the budget | A daily count in DynamoDB, by tier, reset at 00:00 UTC |
+| Free-tier ceiling | Many accounts doing it together | All free users share 500 generations a day (`DAILY_GENERATION_CEILING`). Paid tiers are not blocked by it |
+| Cost per call | Oversized requests | Input is validated (up to 5 themes of 60 characters, mood and category of 40) and output is capped at 600 tokens |
 
 | Tier | Generations a day | Roughly, if used in full every day |
 | --- | --- | --- |
@@ -75,9 +82,19 @@ Generating prompts calls a paid API, so it is capped per user per day (UTC).
 | pro | 100 | 30 cents a month |
 | unlimited | no cap | |
 
-Costs assume about $0.0001 a generation on Claude Haiku 5.5. All free users together are also limited to 500 a day (`DAILY_GENERATION_CEILING`). Over the personal cap the API answers `429` with `Retry-After`; over the shared ceiling it answers `503`.
+Costs are estimates, at about $0.0001 a generation on Claude Haiku 5.5.
 
-To move a user to another tier, add an item to the usage table: `owner` = `<tenant_id>#<user_id>`, `item` = `PLAN`, `tier` = `plus`, `pro` or `unlimited`.
+### Design choices
+
+- **The check and the increment are one write.** A conditional `UpdateItem` adds to the counter only while it is under the limit, so parallel requests can't both take the last slot. An integration test sends 10 at once against a limit of 3.
+- **It fails closed.** If the count can't be read or written, nothing is generated.
+- **Users aren't charged for our failures.** A generation is given back when the AI provider didn't bill the call. A timeout still counts, because the provider may have charged for it.
+- **Refusals say what happened.** Over the personal quota is `429` with `Retry-After` and `X-RateLimit-*` headers. Over the shared ceiling is `503`, since the caller did nothing wrong. The UI shows what's left and when it resets.
+- **No new idle cost.** The counters live in an on-demand table and expire through DynamoDB TTL, so there is no Redis to run and no cleanup job.
+
+The trade-off: enough sign-ups can use up the free ceiling and shut out other free users until midnight UTC. A bounded bill was worth more than guaranteed availability for a free feature.
+
+To move a user to another tier, add an item to the usage table: `owner` = `<tenant_id>#<user_id>`, `item` = `PLAN`, `tier` = `plus`, `pro` or `unlimited`. These limits cover prompt generation only; analysis of saved entries is not capped yet.
 
 ## Running it locally
 
