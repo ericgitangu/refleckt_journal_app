@@ -18,7 +18,7 @@ const montserrat = Montserrat({
 
 // Get base URL for metadata
 const baseUrl =
-  process.env.NEXT_PUBLIC_APP_URL || "https://reflekt-journal.vercel.app";
+  process.env.NEXT_PUBLIC_APP_URL || "https://reflect.ericgitangu.com";
 
 // Static metadata that doesn't depend on contexts or hooks
 export const metadata: Metadata = {
