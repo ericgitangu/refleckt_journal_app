@@ -27,7 +27,8 @@ export function createApiRouteClient(
   options: ServerApiClientOptions = {}
 ): ApiClient {
   // Get the API URL from environment variables
-  const apiBaseUrl = process.env.API_BASE_URL || 'http://localhost:8000';
+  const apiBaseUrl =
+    process.env.NEXT_PUBLIC_API_URL || process.env.API_BASE_URL || 'http://localhost:8000';
   const baseURL = options.baseURL || apiBaseUrl;
   
   // Default headers with auth if available
