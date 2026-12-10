@@ -463,7 +463,7 @@ async function fetchAIMetrics(token?: string): Promise<AIServiceMetrics> {
     averageLatency: 0,
     tokenUsage: { input: 0, output: 0, total: 0 },
     costEstimate: 0,
-    modelVersion: provider === "anthropic" ? "claude-3-haiku" : "gpt-4o-mini",
+    modelVersion: provider === "anthropic" ? "claude-haiku-5-5" : "gpt-4o-mini",
   };
 
   if (!token) {
@@ -488,9 +488,9 @@ async function fetchAIMetrics(token?: string): Promise<AIServiceMetrics> {
       const estimatedOutputTokens = entryCount * 100;
       const totalTokens = estimatedInputTokens + estimatedOutputTokens;
 
-      // Claude Haiku pricing: $0.25/1M input, $1.25/1M output
+      // Claude Haiku 5.5 pricing: $0.10/1M input, $0.50/1M output (prompts up to 100K tokens)
       const costEstimate = provider === "anthropic"
-        ? (estimatedInputTokens * 0.00000025) + (estimatedOutputTokens * 0.00000125)
+        ? (estimatedInputTokens * 0.0000001) + (estimatedOutputTokens * 0.0000005)
         : (totalTokens * 0.0000001); // GPT-4o-mini rough estimate
 
       return {
@@ -506,7 +506,7 @@ async function fetchAIMetrics(token?: string): Promise<AIServiceMetrics> {
           total: totalTokens,
         },
         costEstimate: Math.round(costEstimate * 100) / 100,
-        modelVersion: provider === "anthropic" ? "claude-3-haiku" : "gpt-4o-mini",
+        modelVersion: provider === "anthropic" ? "claude-haiku-5-5" : "gpt-4o-mini",
       };
     }
   } catch (error) {

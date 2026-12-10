@@ -46,7 +46,7 @@ graph TD
     end
 
     subgraph External["External AI Services"]
-        AILambda <-->|Primary| Anthropic[Anthropic API<br/>Claude 3 Haiku]
+        AILambda <-->|Primary| Anthropic[Anthropic API<br/>Claude Haiku 5.5]
         AILambda <-.->|Fallback| OpenAI[OpenAI API]
     end
 
@@ -130,7 +130,7 @@ All Lambda functions are compiled for ARM64 (Graviton2) using Rust for optimal p
 - **CloudWatch**: Centralized logging and monitoring
 
 ### External Services
-- **Anthropic API** (Primary): Claude 3 Haiku for sentiment analysis
+- **Anthropic API** (Primary): Claude Haiku 5.5 for sentiment analysis
 - **OpenAI API** (Fallback): GPT models as backup
 - **Google OAuth**: Authentication via NextAuth.js
 
