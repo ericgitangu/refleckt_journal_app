@@ -18,12 +18,8 @@ const nextConfig = {
     ],
   },
 
-  // Next.js 14 no longer requires appDir in experimental
-  // It's now the default behavior
-  experimental: {
-    // Explicitly mark these packages as external for server components
-    serverComponentsExternalPackages: ["react", "react-dom", "next-auth"],
-  },
+  // Do not list react, react-dom or next-auth as server external packages:
+  // externalising them loads a second React and breaks prerendering.
 
   // Output to standalone mode for production deployment
   output: "standalone",
