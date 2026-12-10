@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { GeneratePrompts } from "../components/prompts/generate-prompts";
 
@@ -56,13 +56,35 @@ describe("GeneratePrompts", () => {
     expect(await screen.findByText("4 of 5 left today.")).toBeInTheDocument();
   });
 
+  const limitReached = () =>
+    reply(429, {
+      code: "daily_limit_reached",
+      quota: {
+        tier: "free",
+        limit: 5,
+        remaining: 0,
+        resets_at: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    });
+
+  it("lets you generate again once the limit resets", async () => {
+    jest.useFakeTimers();
+    global.fetch = jest.fn(limitReached) as unknown as typeof fetch;
+    render(<GeneratePrompts category="growth" onUse={jest.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Generate prompts" }));
+    await screen.findByRole("status");
+
+    act(() => {
+      jest.advanceTimersByTime(3_600_000);
+    });
+
+    expect(screen.getByRole("button", { name: "Generate prompts" })).toBeEnabled();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    jest.useRealTimers();
+  });
+
   it("explains the daily limit and stops further requests", async () => {
-    global.fetch = jest.fn(() =>
-      reply(429, {
-        code: "daily_limit_reached",
-        quota: { tier: "free", limit: 5, remaining: 0, resets_at: "2026-12-11T00:00:00Z" },
-      }),
-    ) as unknown as typeof fetch;
+    global.fetch = jest.fn(limitReached) as unknown as typeof fetch;
     render(<GeneratePrompts category="growth" onUse={jest.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Generate prompts" }));
 

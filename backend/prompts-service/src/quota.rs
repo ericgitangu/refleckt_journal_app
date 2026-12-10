@@ -190,6 +190,7 @@ pub fn refusal_response(refusal: &Refusal, now: DateTime<Utc>) -> Response<Body>
             json!({
                 "error": "Prompt generation is full for today.",
                 "code": "at_capacity",
+                "quota": { "resets_at": resets_at.to_rfc3339_opts(SecondsFormat::Secs, true) },
             }),
         ),
         Refusal::Unavailable(_) => (
@@ -362,6 +363,9 @@ mod tests {
         let full = refusal_response(&Refusal::AtCapacity { resets_at: midnight() }, noon());
         assert_eq!(full.status(), 503);
         assert_eq!(full.headers()["retry-after"], "43200");
+        let Body::Text(text) = full.body() else { panic!("text body") };
+        let body: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(body["quota"]["resets_at"], "2026-12-11T00:00:00Z");
 
         let down = refusal_response(&Refusal::Unavailable("table arn:secret".into()), noon());
         assert_eq!(down.status(), 503);

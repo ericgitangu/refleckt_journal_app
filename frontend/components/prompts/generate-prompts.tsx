@@ -1,6 +1,6 @@
 "use client";
 
-import React, { FormEvent, useState } from "react";
+import React, { FormEvent, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -46,6 +46,16 @@ export function GeneratePrompts({ category, onUse }: GeneratePromptsProps) {
   const [error, setError] = useState<string | null>(null);
   const [quota, setQuota] = useState<Quota | null>(null);
   const usedUp = quota?.remaining === 0;
+
+  // Re-enable the button when the limit resets, even if the page stays open.
+  useEffect(() => {
+    if (quota?.remaining !== 0) return;
+    const timer = setTimeout(
+      () => setQuota(null),
+      Math.max(0, Date.parse(quota.resets_at) - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [quota]);
 
   const generate = async (event: FormEvent) => {
     event.preventDefault();

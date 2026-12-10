@@ -379,7 +379,11 @@ async fn request_prompts(brief: &Brief) -> Result<Vec<String>, GenerationFailure
         .json(&generate::anthropic_request(&model, brief))
         .send()
         .await
-        .map_err(|e| unbilled(format!("request failed: {}", e)))?;
+        .map_err(|e| GenerationFailure {
+            // A request that timed out after being sent may still be charged.
+            billed: e.is_timeout() && !e.is_connect(),
+            reason: format!("request failed: {}", e),
+        })?;
 
     let billed = reply.status().is_success();
     let body: serde_json::Value = reply.json().await.map_err(|e| GenerationFailure {
