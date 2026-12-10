@@ -15,8 +15,9 @@ const CACHE_TTL = 60 * 60 * 1000; // 1 hour in milliseconds
 
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
   try {
     const session = await getServerSession(authOptions);
     
@@ -29,7 +30,7 @@ export async function GET(
     }
 
     // Get entry ID from params
-    const entryId = params.id;
+    const entryId = id;
     if (!entryId) {
       return NextResponse.json(
         { error: "Entry ID is required" },
@@ -67,7 +68,7 @@ export async function GET(
       if (error.status === 503) {
         // If AI service is down, try to get from cache
         try {
-          const cachedInsights = await cacheInsights(params.id);
+          const cachedInsights = await cacheInsights(id);
           if (cachedInsights) {
             return NextResponse.json({
               ...cachedInsights,
@@ -102,8 +103,9 @@ export async function GET(
 // POST: Trigger on-demand AI insights generation
 export async function POST(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
   try {
     const session = await getServerSession(authOptions);
 
@@ -116,7 +118,7 @@ export async function POST(
     }
 
     // Get entry ID from params
-    const entryId = params.id;
+    const entryId = id;
     if (!entryId) {
       return NextResponse.json(
         { error: "Entry ID is required" },

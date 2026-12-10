@@ -6,9 +6,9 @@ import { getAuthSession } from "@/lib/auth-utils";
 export const dynamic = "force-dynamic";
 
 interface PromptParams {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 }
 
 // GET: Fetch a specific prompt by ID
@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: PromptParams) {
     }
 
     // Validate id parameter
-    const { id } = params;
+    const { id } = await params;
     if (!id) {
       return NextResponse.json(
         { error: "Prompt ID is required" },
@@ -47,7 +47,7 @@ export async function PUT(request: Request, { params }: PromptParams) {
     }
 
     // Validate id parameter
-    const { id } = params;
+    const { id } = await params;
     if (!id) {
       return NextResponse.json(
         { error: "Prompt ID is required" },
@@ -76,7 +76,7 @@ export async function DELETE(request: Request, { params }: PromptParams) {
     }
 
     // Validate id parameter
-    const { id } = params;
+    const { id } = await params;
     if (!id) {
       return NextResponse.json(
         { error: "Prompt ID is required" },

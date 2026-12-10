@@ -9,11 +9,12 @@ import { generateBackendToken } from "./jwt";
  * is never put in the session object, which the browser can read.
  */
 export async function getBackendToken(): Promise<string | null> {
+  const [headerList, cookieStore] = await Promise.all([headers(), cookies()]);
   const session = await getToken({
     req: {
-      headers: Object.fromEntries(headers()),
+      headers: Object.fromEntries(headerList),
       cookies: Object.fromEntries(
-        cookies()
+        cookieStore
           .getAll()
           .map(({ name, value }) => [name, value]),
       ),

@@ -6,7 +6,6 @@
 const nextConfig = {
   // Official Next.js configuration options
   reactStrictMode: true,
-  swcMinify: true,
 
   // Image optimization settings
   images: {

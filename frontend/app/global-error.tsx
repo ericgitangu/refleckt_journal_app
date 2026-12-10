@@ -52,6 +52,8 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
                 Try Again
               </button>
 
+              {/* A full page load is intended: the client router may be broken here. */}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
               <a
                 href="/"
                 className="flex justify-center items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition w-full sm:w-auto text-center"

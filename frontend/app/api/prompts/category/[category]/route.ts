@@ -11,9 +11,9 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.API_BASE_URL || "
 export const dynamic = "force-dynamic";
 
 interface CategoryParams {
-  params: {
+  params: Promise<{
     category: string;
-  };
+  }>;
 }
 
 const allPrompts = {
@@ -116,9 +116,9 @@ const allPrompts = {
 // GET: Fetch prompts by category
 export async function GET(
   request: Request,
-  { params }: { params: { category: string } },
+  { params }: { params: Promise<{ category: string }> },
 ) {
-  const category = params.category.toLowerCase();
+  const category = (await params).category.toLowerCase();
 
   // Check if we should use mock data
   if (shouldUseMockData()) {
