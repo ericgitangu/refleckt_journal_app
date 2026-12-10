@@ -6,11 +6,13 @@ import {
   LegalPage,
   type LegalSection,
 } from "@/components/legal/legal-page";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Terms of Service",
   description: "The rules for using Reflekt Journal.",
-};
+  path: "/terms",
+});
 
 const privacyLink = (
   <Link href="/privacy" className={LEGAL_LINK_CLASS}>

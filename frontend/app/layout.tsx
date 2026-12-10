@@ -2,6 +2,12 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { Inter, Montserrat } from "next/font/google";
 import ClientProviders from "@/app/providers/ClientProviders";
+import {
+  OG_IMAGE,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_URL,
+} from "@/lib/seo";
 
 // Load fonts in server component
 const inter = Inter({
@@ -16,18 +22,15 @@ const montserrat = Montserrat({
   variable: "--font-montserrat",
 });
 
-// Get base URL for metadata
-const baseUrl =
-  process.env.NEXT_PUBLIC_APP_URL || "https://reflect.ericgitangu.com";
-
 // Static metadata that doesn't depend on contexts or hooks
 export const metadata: Metadata = {
   title: {
     default: "Reflekt - A Personal Journaling App",
-    template: "%s | Reflekt Journal",
+    template: `%s | ${SITE_NAME}`,
   },
-  description:
-    "Reflekt is a personal journaling application that helps users capture their thoughts, feelings, and experiences. With a clean, minimalist interface, powerful AI-driven insights, and a scalable serverless architecture, Reflekt makes journaling a pleasure while providing meaningful reflection opportunities.",
+  description: SITE_DESCRIPTION,
+  // Pages are private unless they opt in with `pageMetadata` from lib/seo.
+  robots: { index: false, follow: true },
 
   // PWA specific metadata
   applicationName: "Reflekt Journal",
@@ -63,36 +66,24 @@ export const metadata: Metadata = {
     ],
   },
 
-  metadataBase: new URL(baseUrl),
+  metadataBase: new URL(SITE_URL),
 
   // OpenGraph metadata for social sharing
   openGraph: {
-    type: "article",
+    type: "website",
     locale: "en_US",
-    url: baseUrl,
-    siteName: "Reflekt Journal",
+    siteName: SITE_NAME,
     title: "Reflekt - A Personal Journaling App",
-    description:
-      "Reflekt is a personal journaling application that helps users capture their thoughts, feelings, and experiences. Reflekt makes journaling a pleasure while providing meaningful reflection opportunities.",
-    images: [
-      {
-        url: "https://refleckt.vercel.app/_next/image?url=%2Flogo.jpg&w=1200&q=75",
-        width: 1200,
-        height: 630,
-        alt: "Reflekt Journal App",
-        type: "image/jpeg",
-      },
-    ],
-    publishedTime: "2023-03-31T00:00:00Z",
+    description: SITE_DESCRIPTION,
+    images: [OG_IMAGE],
   },
 
   // Twitter/X card metadata
   twitter: {
     card: "summary_large_image",
-    title: "Reflekt Journal",
-    description:
-      "Reflekt is a personal journaling application that helps users capture their thoughts, feelings, and experiences with powerful AI-driven insights.",
-    images: ["/opengraph-image.jpg"],
+    title: SITE_NAME,
+    description: SITE_DESCRIPTION,
+    images: [OG_IMAGE.url],
   },
 
   keywords: [
@@ -126,10 +117,6 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning className={montserrat.variable}>
       <head>
         <meta name="mobile-web-app-capable" content="yes" />
-        <meta
-          property="og:image"
-          content="https://refleckt.vercel.app/_next/image?url=%2Flogo.jpg&w=1200&q=75"
-        />
       </head>
       <body className={`${inter.className} flex flex-col min-h-screen`}>
         <ClientProviders>{children}</ClientProviders>

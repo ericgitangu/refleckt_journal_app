@@ -3,6 +3,14 @@ import Link from "next/link";
 import { SignupContent } from "@/components/auth/SignupContent";
 import { CurrentYear } from "@/components/ui/current-year";
 import { Suspense } from "react";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata({
+  title: "Create Your Account",
+  description:
+    "Sign up for Reflekt Journal with your Google account and start writing, tracking your mood and reflecting.",
+  path: "/signup",
+});
 
 // Main signup page - server component
 export default function SignupPage() {
