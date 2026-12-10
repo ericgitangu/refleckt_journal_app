@@ -103,7 +103,25 @@ export function Footer() {
                 </a>
               ))}
             </nav>
-            <nav aria-label="Legal" className="flex gap-4">
+            <nav
+              aria-label="Project and legal"
+              className="flex flex-wrap justify-center sm:justify-end gap-x-4 gap-y-1"
+            >
+              {/* Plain anchors: /redoc is a standalone document, not an app page */}
+              <a
+                href="/redoc"
+                className="hover:text-foreground hover:underline underline-offset-4 transition"
+              >
+                API docs
+              </a>
+              <a
+                href="https://github.com/ericgitangu/refleckt_journal_app"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-foreground hover:underline underline-offset-4 transition"
+              >
+                Source
+              </a>
               <Link
                 href="/privacy"
                 className="hover:text-foreground hover:underline underline-offset-4 transition"
