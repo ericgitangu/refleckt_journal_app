@@ -220,7 +220,9 @@ const sections: LegalSection[] = [
         <p>
           If you ask the app to generate writing prompts, the category, themes
           and mood chosen for the request are sent to the AI provider. We
-          don&rsquo;t save the prompts it returns.
+          don&rsquo;t save the prompts it returns. We do count how many times
+          you generate each day, to apply the daily limit, and delete that count
+          within a few days.
         </p>
         <p>
           Anthropic says that by default it doesn&rsquo;t use data sent through

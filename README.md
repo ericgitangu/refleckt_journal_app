@@ -12,7 +12,7 @@ This is a personal project run by one person. It is pay-per-use throughout, with
 |---|---|
 | **Journal** | Create, edit, tag, search and export entries, with a mood on each |
 | **AI insights** | Every saved or edited entry is analysed: sentiment, keywords, suggested categories, an observation and a reflective question |
-| **Writing prompts** | A daily prompt, a small library by category, and new prompts generated from themes and a mood you choose |
+| **Writing prompts** | A daily prompt, a small library by category, and new prompts generated from themes and a mood you choose (5 a day) |
 | **Rewards** | Points, levels, streaks and achievements for writing |
 | **Analytics** | Mood and writing trends |
 | **Account** | Google sign-in, and self-service deletion of your account and data |
@@ -60,8 +60,24 @@ Analysis is asynchronous. Saving an entry publishes an event, the AI service pic
 | categories | `id`, `tenant_id` | User-defined categories |
 | gamification | `pk`, `sk` | Points, achievements, streaks |
 | prompts | `id` | The shared prompt library. Generated prompts are not stored |
+| usage | `owner`, `item` | Daily generation counts (expire after a few days) and plan overrides |
 
 Server logs are kept for 30 days.
+
+## Generation limits
+
+Generating prompts calls a paid API, so it is capped per user per day (UTC).
+
+| Tier | Generations a day | Roughly, if used in full every day |
+| --- | --- | --- |
+| free (default) | 5 | 2 cents a month |
+| plus | 25 | 8 cents a month |
+| pro | 100 | 30 cents a month |
+| unlimited | no cap | |
+
+Costs assume about $0.0001 a generation on Claude Haiku 5.5. All free users together are also limited to 500 a day (`DAILY_GENERATION_CEILING`). Over the personal cap the API answers `429` with `Retry-After`; over the shared ceiling it answers `503`.
+
+To move a user to another tier, add an item to the usage table: `owner` = `<tenant_id>#<user_id>`, `item` = `PLAN`, `tier` = `plus`, `pro` or `unlimited`.
 
 ## Running it locally
 
@@ -131,7 +147,8 @@ docs/        Setup and API notes
 ## Known limitations
 
 - Some screens fall back to built-in sample content when the API is unreachable, and the AI Insights overview page (`/ai-insights`) still shows sample data. Insights on individual entries are real.
-- Prompt generation is rate limited across all users, not per user.
+- Nothing sells or assigns the paid generation tiers yet.
+- AI analysis of saved entries has no daily cap.
 - The database initialisation function still runs on Node.js 18.
 
 ## Author

@@ -17,6 +17,22 @@ interface GeneratedPrompt {
   text: string;
 }
 
+// `limit` and `remaining` are null for uncapped plans.
+interface Quota {
+  limit: number | null;
+  remaining: number | null;
+  resets_at: string;
+}
+
+interface GenerateReply {
+  prompts?: GeneratedPrompt[];
+  quota?: Quota;
+  code?: string;
+}
+
+const resetTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
 interface GeneratePromptsProps {
   category: string;
   onUse: (text: string) => void;
@@ -28,6 +44,8 @@ export function GeneratePrompts({ category, onUse }: GeneratePromptsProps) {
   const [prompts, setPrompts] = useState<GeneratedPrompt[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [quota, setQuota] = useState<Quota | null>(null);
+  const usedUp = quota?.remaining === 0;
 
   const generate = async (event: FormEvent) => {
     event.preventDefault();
@@ -51,6 +69,16 @@ export function GeneratePrompts({ category, onUse }: GeneratePromptsProps) {
         }),
       });
 
+      const data: GenerateReply = await response.json().catch(() => ({}));
+
+      if (data.code === "daily_limit_reached" && data.quota) {
+        setQuota(data.quota);
+        return;
+      }
+      if (data.code === "at_capacity") {
+        setError("Prompt generation is full for today. Try again tomorrow.");
+        return;
+      }
       if (response.status === 429) {
         setError("Too many requests. Wait a few seconds and try again.");
         return;
@@ -59,8 +87,8 @@ export function GeneratePrompts({ category, onUse }: GeneratePromptsProps) {
         throw new Error(`Request failed with status ${response.status}`);
       }
 
-      const data: { prompts?: GeneratedPrompt[] } = await response.json();
       setPrompts(data.prompts ?? []);
+      setQuota(data.quota ?? null);
     } catch {
       setError("Couldn't generate prompts. Try again in a moment.");
     } finally {
@@ -99,10 +127,24 @@ export function GeneratePrompts({ category, onUse }: GeneratePromptsProps) {
               onChange={(e) => setMood(e.target.value)}
             />
           </div>
-          <Button type="submit" disabled={loading}>
+          <Button type="submit" disabled={loading || usedUp}>
             {loading ? "Generating..." : "Generate prompts"}
           </Button>
         </form>
+
+        {usedUp && quota ? (
+          <p role="status" className="text-sm">
+            You&apos;ve used all {quota.limit} of today&apos;s generations. You get{" "}
+            {quota.limit} more at {resetTime(quota.resets_at)}. The prompts below
+            are always available.
+          </p>
+        ) : (
+          typeof quota?.remaining === "number" && (
+            <p className="text-sm text-muted-foreground">
+              {`${quota.remaining} of ${quota.limit} left today.`}
+            </p>
+          )
+        )}
 
         {error && (
           <p role="alert" className="text-sm text-destructive">
