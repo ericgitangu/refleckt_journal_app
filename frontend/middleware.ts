@@ -33,6 +33,7 @@ const staticAssets = [
   "/android-chrome-192x192.png",
   "/android-chrome-512x512.png",
   "/robots.txt",
+  "/sitemap.xml",
 ];
 
 // API routes that need special handling

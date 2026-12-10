@@ -10,9 +10,20 @@ Allow: /*.jpg$
 Allow: /*.svg$
 Allow: /*.ico$
 
-# Block API routes from being indexed
+# Block API routes from being crawled. /_next/ stays open: crawlers need the
+# scripts and styles to render pages.
 Disallow: /api/
-Disallow: /_next/
+
+# Signed-in pages
+Disallow: /journal
+Disallow: /ai-insights
+Disallow: /analytics
+Disallow: /prompts
+Disallow: /rewards
+Disallow: /settings
+Disallow: /logout
+Disallow: /debug
+Disallow: /health
 
 # Sitemap location
-Sitemap: https://reflect.ericgitangu.com/sitemap.xml 
+Sitemap: https://reflect.ericgitangu.com/sitemap.xml

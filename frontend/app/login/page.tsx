@@ -6,7 +6,7 @@ import { CurrentYear } from "@/components/ui/current-year";
 
 // Metadata for the page
 export const metadata = {
-  title: "Login - Reflekt Journal",
+  title: "Login",
   description: "Sign in to your Reflekt Journal account",
 };
 

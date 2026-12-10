@@ -42,6 +42,18 @@ const nextConfig = {
     ignoreBuildErrors: true,
   },
 
+  // Keep *.vercel.app aliases and previews out of search results; only the
+  // canonical domain should be indexed.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: ".*\\.vercel\\.app" }],
+        headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+      },
+    ];
+  },
+
   env: {
     API_URL: process.env.API_URL || "http://localhost:3000/api",
     SITE_URL: process.env.SITE_URL || "http://localhost:3000",

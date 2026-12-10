@@ -7,12 +7,14 @@ import {
   LegalPage,
   type LegalSection,
 } from "@/components/legal/legal-page";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Privacy Policy",
   description:
     "What Reflekt Journal collects, how it is used, who processes it, and how to get it deleted.",
-};
+  path: "/privacy",
+});
 
 // Every statement below describes what the code and infrastructure do today.
 // If you change data collection, AI processing, processors, storage or deletion,
