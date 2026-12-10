@@ -16,6 +16,9 @@ const publicRoutes = [
   "/auth",
   "/privacy",
   "/terms",
+  "/redoc", // API reference
+  "/docs", // Swagger UI
+  "/openapi.json",
 ];
 
 // Static assets that should be publicly accessible

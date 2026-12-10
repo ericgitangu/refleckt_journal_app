@@ -570,7 +570,11 @@ Key configuration options:
 
 ## 📝 API Documentation
 
-The API does not serve a Swagger or ReDoc page. The deployed routes and their base URL are listed in the [API Documentation](./infrastructure/docs/api.md).
+- ReDoc: <https://reflect.ericgitangu.com/redoc>
+- Swagger UI: <https://reflect.ericgitangu.com/docs>
+- OpenAPI spec: <https://reflect.ericgitangu.com/openapi.json>
+
+The routes and their base URL are also listed in the [API Documentation](./infrastructure/docs/api.md).
 
 ## 🔄 Service Communication
 
