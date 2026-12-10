@@ -129,7 +129,7 @@ OPENAI_MODEL=gpt-4o
 
 # Anthropic Configuration
 ANTHROPIC_API_KEY=your-api-key
-ANTHROPIC_MODEL=claude-3-haiku-20240307
+ANTHROPIC_MODEL=claude-haiku-5-5
 ```
 
 ### API Endpoints for AI Features
