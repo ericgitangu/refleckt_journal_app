@@ -9,26 +9,28 @@ interface Params {
 }
 
 // PUT: Update a category
-export async function PUT(request: Request, { params }: { params: Params }) {
+export async function PUT(request: Request, { params }: { params: Promise<Params> }) {
+  const { id } = await params;
   try {
     const body = await request.json();
     const response = await apiRequest(
-      `/settings/categories/${params.id}`,
+      `/settings/categories/${id}`,
       "PUT",
       body,
     );
     return NextResponse.json(response.data);
   } catch (error) {
-    return handleApiError(error, `Failed to update category ${params.id}`);
+    return handleApiError(error, `Failed to update category ${id}`);
   }
 }
 
 // DELETE: Delete a category
-export async function DELETE(request: Request, { params }: { params: Params }) {
+export async function DELETE(request: Request, { params }: { params: Promise<Params> }) {
+  const { id } = await params;
   try {
-    await apiRequest(`/settings/categories/${params.id}`, "DELETE");
+    await apiRequest(`/settings/categories/${id}`, "DELETE");
     return new NextResponse(null, { status: 204 });
   } catch (error) {
-    return handleApiError(error, `Failed to delete category ${params.id}`);
+    return handleApiError(error, `Failed to delete category ${id}`);
   }
 }

@@ -6,9 +6,9 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
 export async function GET(
   request: Request,
-  { params }: { params: { service: string } },
+  { params }: { params: Promise<{ service: string }> },
 ) {
-  const { service } = params;
+  const { service } = await params;
 
   // Validate service
   const validServices = ["entry", "settings", "analytics", "ai"];
