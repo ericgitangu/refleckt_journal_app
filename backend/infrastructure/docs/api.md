@@ -2,6 +2,47 @@
 
 This document provides detailed information about the APIs exposed by the Reflekt Journal backend services.
 
+## Deployed Routes
+
+Base URL: `https://<api-id>.execute-api.<region>.amazonaws.com/<stage>` (the `ApiUrl` output of the CloudFormation stack).
+
+This table lists the routes defined in [`template.yaml`](../template.yaml). The request and response examples below are illustrative; the Authentication and AI Service sections describe routes that the template does not expose.
+
+| Method | Path |
+|--------|------|
+| `GET` | `/entries` |
+| `POST` | `/entries` |
+| `GET` | `/entries/{id}` |
+| `PUT` | `/entries/{id}` |
+| `DELETE` | `/entries/{id}` |
+| `GET` | `/entries/search` |
+| `GET` | `/entries/export` |
+| `GET` | `/entries/tags` |
+| `POST` | `/entries/suggest-tags` |
+| `GET` | `/entries/{id}/insights` |
+| `GET` | `/settings/categories` |
+| `POST` | `/settings/categories` |
+| `PUT` | `/settings/categories/{id}` |
+| `DELETE` | `/settings/categories/{id}` |
+| `GET` | `/settings` |
+| `PUT` | `/settings` |
+| `GET` | `/analytics` |
+| `POST` | `/analytics` |
+| `GET` | `/analytics/mood` |
+| `DELETE` | `/account` |
+| `GET` | `/gamification/stats` |
+| `GET` | `/gamification/transactions` |
+| `GET` | `/gamification/achievements` |
+| `GET` | `/prompts` |
+| `GET` | `/prompts/{id}` |
+| `GET` | `/prompts/daily` |
+| `GET` | `/prompts/random` |
+| `GET` | `/prompts/category/{category}` |
+| `POST` | `/prompts/generate` |
+| `POST` | `/prompts` |
+| `PUT` | `/prompts/{id}` |
+| `DELETE` | `/prompts/{id}` |
+
 ## Table of Contents
 
 - [Authentication](#authentication)
@@ -17,7 +58,7 @@ All API requests (except for login/register) require authentication using JWT to
 ### Base URL
 
 ```
-https://api.reflekt-journal.app/auth
+https://<api-id>.execute-api.<region>.amazonaws.com/<stage>/auth
 ```
 
 ### Endpoints
@@ -102,7 +143,7 @@ The Entry Service handles journal entries management.
 ### Base URL
 
 ```
-https://api.reflekt-journal.app/entries
+https://<api-id>.execute-api.<region>.amazonaws.com/<stage>/entries
 ```
 
 ### Endpoints
@@ -261,7 +302,7 @@ The Analytics Service provides insights and statistics about journal entries.
 ### Base URL
 
 ```
-https://api.reflekt-journal.app/analytics
+https://<api-id>.execute-api.<region>.amazonaws.com/<stage>/analytics
 ```
 
 ### Endpoints
@@ -359,7 +400,7 @@ The Settings Service manages user preferences and application settings.
 ### Base URL
 
 ```
-https://api.reflekt-journal.app/settings
+https://<api-id>.execute-api.<region>.amazonaws.com/<stage>/settings
 ```
 
 ### Endpoints
@@ -470,7 +511,7 @@ The AI Service provides AI-powered features for journal entries.
 ### Base URL
 
 ```
-https://api.reflekt-journal.app/ai
+https://<api-id>.execute-api.<region>.amazonaws.com/<stage>/ai
 ```
 
 ### Endpoints
