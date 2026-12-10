@@ -15,4 +15,4 @@ Disallow: /api/
 Disallow: /_next/
 
 # Sitemap location
-Sitemap: https://reflekt-journal.vercel.app/sitemap.xml 
+Sitemap: https://reflect.ericgitangu.com/sitemap.xml 
