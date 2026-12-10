@@ -89,6 +89,20 @@ export function Footer() {
             <div>
               &copy; <CurrentYear /> Refleckt Journal
             </div>
+            <nav aria-label="More from Eric Gitangu" className="flex gap-4">
+              {[
+                ["Résumé", "https://resume.ericgitangu.com"],
+                ["AgentPlane", "https://agent-plane.ericgitangu.com"],
+              ].map(([label, href]) => (
+                <a
+                  key={href}
+                  href={href}
+                  className="hover:text-foreground hover:underline underline-offset-4 transition"
+                >
+                  {label}
+                </a>
+              ))}
+            </nav>
             <nav aria-label="Legal" className="flex gap-4">
               <Link
                 href="/privacy"
