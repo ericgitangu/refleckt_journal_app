@@ -290,18 +290,22 @@ fn apply_entry(
 
     // Check if first entry of day
     let today = written_at.format("%Y-%m-%d").to_string();
-    let is_first_today = stats
-        .last_entry_date
-        .as_ref()
-        .map(|d| d != &today)
-        .unwrap_or(true);
+    // An older day arriving after a newer one still counts, but must not move
+    // the streak or the last entry date backwards.
+    let is_late = stats.last_entry_date.as_ref().is_some_and(|last| *last > today);
+    let is_first_today = !is_late
+        && stats
+            .last_entry_date
+            .as_ref()
+            .map(|d| d != &today)
+            .unwrap_or(true);
 
     if is_first_today {
         points_earned += POINTS_FIRST_ENTRY_OF_DAY;
     }
 
     // Update streak
-    if let Some(last_date) = &stats.last_entry_date {
+    if let Some(last_date) = stats.last_entry_date.as_ref().filter(|_| !is_late) {
         let yesterday = (written_at - chrono::Duration::days(1))
             .format("%Y-%m-%d")
             .to_string();
@@ -318,7 +322,7 @@ fn apply_entry(
         } else if last_date != &today {
             stats.current_streak = 1;
         }
-    } else {
+    } else if !is_late {
         stats.current_streak = 1;
     }
 
@@ -327,7 +331,9 @@ fn apply_entry(
     stats.lifetime_points += points_earned;
     stats.total_entries += 1;
     stats.total_words += word_count;
-    stats.last_entry_date = Some(today);
+    if !is_late {
+        stats.last_entry_date = Some(today);
+    }
 
     if stats.current_streak > stats.longest_streak {
         stats.longest_streak = stats.current_streak;
@@ -750,7 +756,7 @@ fn update_achievements(stats: &mut GamificationStats) {
 mod tests {
     use super::{apply_entry, written_at};
     use journal_common::gamification::{
-        entry_created_detail, EntryEvent, GamificationStats, PointTransaction,
+        entry_created_detail, EntryEvent, GamificationStats, PointTransaction, POINTS_ENTRY_CREATED,
     };
     use journal_common::serde_json;
 
@@ -790,6 +796,20 @@ mod tests {
         assert_eq!(stats.longest_streak, 3);
         assert_eq!(stats.current_streak, 1);
         assert_eq!(stats.last_entry_date.as_deref(), Some("2026-12-07"));
+    }
+
+    #[test]
+    fn a_late_event_counts_without_moving_the_streak() {
+        let mut stats = GamificationStats::default();
+        let on = |day: &str| written_at(&format!("{day}T09:00:00+00:00"));
+        apply_entry(&mut stats, 10, on("2026-12-06"));
+        apply_entry(&mut stats, 10, on("2026-12-07"));
+        let late = apply_entry(&mut stats, 10, on("2026-12-03"));
+        assert_eq!(late, POINTS_ENTRY_CREATED, "no first-of-day or streak bonus");
+        assert_eq!(stats.last_entry_date.as_deref(), Some("2026-12-07"));
+        apply_entry(&mut stats, 10, on("2026-12-08"));
+        assert_eq!(stats.current_streak, 3);
+        assert_eq!(stats.total_entries, 4);
     }
 
     #[test]
