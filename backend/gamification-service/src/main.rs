@@ -1,12 +1,14 @@
 use aws_lambda_events::apigw::{ApiGatewayProxyRequest, ApiGatewayProxyResponse};
 use aws_lambda_events::eventbridge::EventBridgeEvent;
-use aws_sdk_dynamodb::types::AttributeValue;
+use aws_sdk_dynamodb::operation::transact_write_items::TransactWriteItemsError;
+use aws_sdk_dynamodb::types::{AttributeValue, Put, TransactWriteItem};
 use journal_common::{
     chrono, error_response, extract_tenant_context, gamification::*, get_dynamo_client,
     json_response, lambda_runtime::{self, service_fn, Error, LambdaEvent}, serde_json, tracing,
     tracing_subscriber, uuid, JournalError, JwtClaims,
 };
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::env;
 
 #[tokio::main]
@@ -77,8 +79,8 @@ async fn handle_eventbridge_event(
         "EntryCreated" => process_entry_created(Some(event.detail)).await,
         "EntryUpdated" => process_entry_updated(Some(event.detail)).await,
         "EntryDeleted" => process_entry_deleted(Some(event.detail)).await,
-        "AIInsightRequested" => process_ai_insight(Some(event.detail)).await,
-        "PromptUsed" => process_prompt_used(Some(event.detail)).await,
+        "AIInsightRequested" => process_ai_insight(Some(event.detail), event.id).await,
+        "PromptUsed" => process_prompt_used(Some(event.detail), event.id).await,
         _ => {
             tracing::warn!("Unknown event type: {}", detail_type);
             Ok(json_response(200, &serde_json::json!({"status": "ignored"})))
@@ -234,25 +236,27 @@ async fn process_entry_created(
 
     // Get or create stats
     let mut stats = get_or_create_stats(&client, &table, &entry.user_id, &entry.tenant_id).await?;
+    let previous_update = stats.updated_at.clone();
 
     let written_at = written_at(&entry.created_at);
     let points_earned = apply_entry(&mut stats, entry.word_count, written_at);
 
     // Save updated stats
-    save_stats(&client, &table, &stats).await?;
-
-    // Record transaction
-    record_transaction(
+    if !save_award(
         &client,
         &table,
-        &entry.user_id,
-        &entry.tenant_id,
+        &stats,
+        &previous_update,
+        &format!("ENTRY#{}", entry.entry_id),
         "entry_created",
         points_earned,
         format!("Created entry with {} words", entry.word_count),
         written_at,
     )
-    .await?;
+    .await?
+    {
+        return Ok(json_response(200, &serde_json::json!({"status": "duplicate"})));
+    }
 
     tracing::info!(
         "Awarded {} points to user {} for entry creation",
@@ -377,6 +381,7 @@ async fn process_entry_deleted(
 /// Process AI insight request
 async fn process_ai_insight(
     detail: Option<serde_json::Value>,
+    event_id: Option<String>,
 ) -> Result<ApiGatewayProxyResponse, Error> {
     let detail = match detail {
         Some(d) => d,
@@ -408,6 +413,7 @@ async fn process_ai_insight(
     let table = env::var("GAMIFICATION_TABLE").unwrap_or_else(|_| "GamificationTable".to_string());
 
     let mut stats = get_or_create_stats(&client, &table, &event.user_id, &event.tenant_id).await?;
+    let previous_update = stats.updated_at.clone();
 
     stats.points_balance += POINTS_AI_INSIGHTS;
     stats.lifetime_points += POINTS_AI_INSIGHTS;
@@ -415,19 +421,21 @@ async fn process_ai_insight(
     stats.updated_at = chrono::Utc::now().to_rfc3339();
 
     update_achievements(&mut stats);
-    save_stats(&client, &table, &stats).await?;
-
-    record_transaction(
+    if !save_award(
         &client,
         &table,
-        &event.user_id,
-        &event.tenant_id,
+        &stats,
+        &previous_update,
+        &format!("EVENT#{}", event_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string())),
         "ai_insight",
         POINTS_AI_INSIGHTS,
         "Requested AI insight".to_string(),
         chrono::Utc::now(),
     )
-    .await?;
+    .await?
+    {
+        return Ok(json_response(200, &serde_json::json!({"status": "duplicate"})));
+    }
 
     Ok(json_response(
         200,
@@ -438,6 +446,7 @@ async fn process_ai_insight(
 /// Process prompt used event
 async fn process_prompt_used(
     detail: Option<serde_json::Value>,
+    event_id: Option<String>,
 ) -> Result<ApiGatewayProxyResponse, Error> {
     let detail = match detail {
         Some(d) => d,
@@ -469,6 +478,7 @@ async fn process_prompt_used(
     let table = env::var("GAMIFICATION_TABLE").unwrap_or_else(|_| "GamificationTable".to_string());
 
     let mut stats = get_or_create_stats(&client, &table, &event.user_id, &event.tenant_id).await?;
+    let previous_update = stats.updated_at.clone();
 
     stats.points_balance += POINTS_PROMPT_USED;
     stats.lifetime_points += POINTS_PROMPT_USED;
@@ -476,19 +486,21 @@ async fn process_prompt_used(
     stats.updated_at = chrono::Utc::now().to_rfc3339();
 
     update_achievements(&mut stats);
-    save_stats(&client, &table, &stats).await?;
-
-    record_transaction(
+    if !save_award(
         &client,
         &table,
-        &event.user_id,
-        &event.tenant_id,
+        &stats,
+        &previous_update,
+        &format!("EVENT#{}", event_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string())),
         "prompt_used",
         POINTS_PROMPT_USED,
         "Used writing prompt".to_string(),
         chrono::Utc::now(),
     )
-    .await?;
+    .await?
+    {
+        return Ok(json_response(200, &serde_json::json!({"status": "duplicate"})));
+    }
 
     Ok(json_response(
         200,
@@ -512,130 +524,139 @@ async fn get_or_create_stats(
         .send()
         .await;
 
-    match result {
-        Ok(output) => {
-            if let Some(item) = output.item {
-                Ok(item_to_stats(item, user_id, tenant_id))
-            } else {
-                let mut stats = GamificationStats::default();
-                stats.user_id = user_id.to_string();
-                stats.tenant_id = tenant_id.to_string();
-                Ok(stats)
-            }
-        }
-        Err(e) => {
-            tracing::error!("Failed to get stats: {:?}", e);
+    // A failed read is an error, not a new user: defaults would overwrite the totals.
+    let output = result.map_err(|e| {
+        tracing::error!("Failed to get stats: {:?}", e);
+        Error::from(e.to_string())
+    })?;
+
+    Ok(match output.item {
+        Some(item) => item_to_stats(item, user_id, tenant_id),
+        None => {
             let mut stats = GamificationStats::default();
             stats.user_id = user_id.to_string();
             stats.tenant_id = tenant_id.to_string();
-            Ok(stats)
+            stats
         }
-    }
+    })
 }
 
-async fn save_stats(
-    client: &aws_sdk_dynamodb::Client,
-    table: &str,
-    stats: &GamificationStats,
-) -> Result<(), Error> {
+fn stats_item(stats: &GamificationStats) -> HashMap<String, AttributeValue> {
     let achievements_json = serde_json::to_string(&stats.achievements).unwrap_or_default();
 
-    client
-        .put_item()
-        .table_name(table)
-        .item("pk", AttributeValue::S(format!("USER#{}", stats.user_id)))
-        .item("sk", AttributeValue::S("STATS".to_string()))
-        .item("tenant_id", AttributeValue::S(stats.tenant_id.clone()))
-        .item(
-            "points_balance",
-            AttributeValue::N(stats.points_balance.to_string()),
-        )
-        .item(
-            "lifetime_points",
-            AttributeValue::N(stats.lifetime_points.to_string()),
-        )
-        .item("level", AttributeValue::N(stats.level.to_string()))
-        .item("level_title", AttributeValue::S(stats.level_title.clone()))
-        .item(
-            "current_streak",
-            AttributeValue::N(stats.current_streak.to_string()),
-        )
-        .item(
-            "longest_streak",
-            AttributeValue::N(stats.longest_streak.to_string()),
-        )
-        .item(
-            "last_entry_date",
-            stats
+    [
+        ("pk", AttributeValue::S(format!("USER#{}", stats.user_id))),
+        ("sk", AttributeValue::S("STATS".to_string())),
+        ("tenant_id", AttributeValue::S(stats.tenant_id.clone())),
+        ("points_balance", AttributeValue::N(stats.points_balance.to_string())),
+        ("lifetime_points", AttributeValue::N(stats.lifetime_points.to_string())),
+        ("level", AttributeValue::N(stats.level.to_string())),
+        ("level_title", AttributeValue::S(stats.level_title.clone())),
+        ("current_streak", AttributeValue::N(stats.current_streak.to_string())),
+        ("longest_streak", AttributeValue::N(stats.longest_streak.to_string())),
+        ("last_entry_date", stats
                 .last_entry_date
                 .as_ref()
                 .map(|d| AttributeValue::S(d.clone()))
-                .unwrap_or(AttributeValue::Null(true)),
-        )
-        .item("achievements", AttributeValue::S(achievements_json))
-        .item(
-            "total_entries",
-            AttributeValue::N(stats.total_entries.to_string()),
-        )
-        .item(
-            "total_words",
-            AttributeValue::N(stats.total_words.to_string()),
-        )
-        .item(
-            "insights_requested",
-            AttributeValue::N(stats.insights_requested.to_string()),
-        )
-        .item(
-            "prompts_used",
-            AttributeValue::N(stats.prompts_used.to_string()),
-        )
-        .item("created_at", AttributeValue::S(stats.created_at.clone()))
-        .item("updated_at", AttributeValue::S(stats.updated_at.clone()))
-        .send()
-        .await
-        .map_err(|e| {
-            tracing::error!("Failed to save stats: {:?}", e);
-            Error::from(e.to_string())
-        })?;
-
-    Ok(())
+                .unwrap_or(AttributeValue::Null(true))),
+        ("achievements", AttributeValue::S(achievements_json)),
+        ("total_entries", AttributeValue::N(stats.total_entries.to_string())),
+        ("total_words", AttributeValue::N(stats.total_words.to_string())),
+        ("insights_requested", AttributeValue::N(stats.insights_requested.to_string())),
+        ("prompts_used", AttributeValue::N(stats.prompts_used.to_string())),
+        ("created_at", AttributeValue::S(stats.created_at.clone())),
+        ("updated_at", AttributeValue::S(stats.updated_at.clone())),
+    ]
+    .into_iter()
+    .map(|(key, value)| (key.to_string(), value))
+    .collect()
 }
 
-async fn record_transaction(
-    client: &aws_sdk_dynamodb::Client,
+/// The three writes behind one award: a marker for the event, the new totals and
+/// the history line.
+#[allow(clippy::too_many_arguments)]
+fn award_writes(
     table: &str,
-    user_id: &str,
-    tenant_id: &str,
+    stats: &GamificationStats,
+    previous_update: &str,
+    event_key: &str,
     action: &str,
     points: i64,
     description: String,
     at: chrono::DateTime<chrono::Utc>,
-) -> Result<(), Error> {
-    let txn_id = uuid::Uuid::new_v4().to_string();
+) -> Result<Vec<TransactWriteItem>, Error> {
+    let pk = AttributeValue::S(format!("USER#{}", stats.user_id));
 
-    client
-        .put_item()
+    let marker = Put::builder()
         .table_name(table)
-        .item("pk", AttributeValue::S(format!("USER#{}", user_id)))
-        .item(
-            "sk",
-            AttributeValue::S(format!("TXN#{}", at.to_rfc3339())),
-        )
-        .item("txn_id", AttributeValue::S(txn_id))
-        .item("tenant_id", AttributeValue::S(tenant_id.to_string()))
+        .item("pk", pk.clone())
+        .item("sk", AttributeValue::S(format!("SEEN#{event_key}")))
+        .condition_expression("attribute_not_exists(pk)")
+        .build()?;
+
+    // Totals are only replaced if nobody else changed them since they were read.
+    let totals = Put::builder()
+        .table_name(table)
+        .set_item(Some(stats_item(stats)))
+        .condition_expression("attribute_not_exists(pk) OR updated_at = :previous")
+        .expression_attribute_values(":previous", AttributeValue::S(previous_update.to_string()))
+        .build()?;
+
+    let line = Put::builder()
+        .table_name(table)
+        .item("pk", pk)
+        .item("sk", AttributeValue::S(format!("TXN#{}#{event_key}", at.to_rfc3339())))
+        .item("txn_id", AttributeValue::S(uuid::Uuid::new_v4().to_string()))
+        .item("tenant_id", AttributeValue::S(stats.tenant_id.clone()))
         .item("action", AttributeValue::S(action.to_string()))
         .item("points", AttributeValue::N(points.to_string()))
         .item("description", AttributeValue::S(description))
         .item("created_at", AttributeValue::S(at.to_rfc3339()))
-        .send()
-        .await
-        .map_err(|e| {
-            tracing::error!("Failed to record transaction: {:?}", e);
-            Error::from(e.to_string())
-        })?;
+        .build()?;
 
-    Ok(())
+    Ok([marker, totals, line]
+        .into_iter()
+        .map(|put| TransactWriteItem::builder().put(put).build())
+        .collect())
 }
+
+/// The marker is the first write, so its failed condition is the first reason.
+fn already_counted(error: &TransactWriteItemsError) -> bool {
+    matches!(error, TransactWriteItemsError::TransactionCanceledException(cancelled)
+        if cancelled.cancellation_reasons().first().and_then(|r| r.code()) == Some("ConditionalCheckFailed"))
+}
+
+/// Writes an award in one transaction, so an event delivered twice counts once
+/// and an award cannot be half written. Returns false for a repeated event.
+#[allow(clippy::too_many_arguments)]
+async fn save_award(
+    client: &aws_sdk_dynamodb::Client,
+    table: &str,
+    stats: &GamificationStats,
+    previous_update: &str,
+    event_key: &str,
+    action: &str,
+    points: i64,
+    description: String,
+    at: chrono::DateTime<chrono::Utc>,
+) -> Result<bool, Error> {
+    let writes = award_writes(
+        table, stats, previous_update, event_key, action, points, description, at,
+    )?;
+
+    match client.transact_write_items().set_transact_items(Some(writes)).send().await {
+        Ok(_) => Ok(true),
+        Err(e) => {
+            let error = e.into_service_error();
+            if already_counted(&error) {
+                return Ok(false);
+            }
+            tracing::error!("Failed to save award: {:?}", error);
+            Err(Error::from(error.to_string()))
+        }
+    }
+}
+
 
 fn item_to_stats(
     item: std::collections::HashMap<String, AttributeValue>,
@@ -754,6 +775,8 @@ fn update_achievements(stats: &mut GamificationStats) {
 
 #[cfg(test)]
 mod tests {
+    use super::{already_counted, award_writes, AttributeValue, TransactWriteItemsError};
+    use aws_sdk_dynamodb::types::{error::TransactionCanceledException, CancellationReason};
     use super::{apply_entry, written_at};
     use journal_common::gamification::{
         entry_created_detail, EntryEvent, GamificationStats, PointTransaction, POINTS_ENTRY_CREATED,
@@ -810,6 +833,37 @@ mod tests {
         apply_entry(&mut stats, 10, on("2026-12-08"));
         assert_eq!(stats.current_streak, 3);
         assert_eq!(stats.total_entries, 4);
+    }
+
+    #[test]
+    fn an_award_is_written_once_and_only_over_the_totals_it_was_worked_from() {
+        let stats = GamificationStats { user_id: "u".into(), ..Default::default() };
+        let writes = award_writes(
+            "t", &stats, "before", "ENTRY#e1", "entry_created", 10, "d".into(), written_at("2026-12-06T09:00:00+00:00"),
+        )
+        .unwrap();
+        let puts: Vec<_> = writes.iter().map(|w| w.put().unwrap()).collect();
+        assert_eq!(puts.len(), 3);
+        assert_eq!(puts[0].item()["sk"], AttributeValue::S("SEEN#ENTRY#e1".into()));
+        assert_eq!(puts[0].condition_expression(), Some("attribute_not_exists(pk)"));
+        assert_eq!(puts[1].item()["sk"], AttributeValue::S("STATS".into()));
+        assert_eq!(puts[1].expression_attribute_values().unwrap()[":previous"], AttributeValue::S("before".into()));
+        assert!(puts[2].item()["sk"].as_s().unwrap().starts_with("TXN#2026-12-06"));
+    }
+
+    #[test]
+    fn only_a_repeated_event_counts_as_already_awarded() {
+        let cancelled = |first: &str, second: &str| {
+            let reason = |code: &str| CancellationReason::builder().code(code).build();
+            TransactWriteItemsError::TransactionCanceledException(
+                TransactionCanceledException::builder()
+                    .cancellation_reasons(reason(first))
+                    .cancellation_reasons(reason(second))
+                    .build(),
+            )
+        };
+        assert!(already_counted(&cancelled("ConditionalCheckFailed", "None")));
+        assert!(!already_counted(&cancelled("None", "ConditionalCheckFailed")), "stale totals must retry");
     }
 
     #[test]
