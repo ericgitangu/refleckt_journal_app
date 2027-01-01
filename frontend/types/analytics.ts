@@ -1,3 +1,5 @@
+import type { TagCount } from "./entries";
+
 export interface WritingStats {
   current_streak: number;
   longest_streak: number;

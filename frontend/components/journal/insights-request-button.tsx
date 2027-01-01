@@ -4,12 +4,12 @@ import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Sparkles, Loader2, Check, RefreshCw } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
-import type { EntryInsights } from "@/types/insights";
+import type { EntryInsight } from "@/types/insights";
 
 interface InsightsRequestButtonProps {
   entryId: string;
   hasExistingInsights?: boolean;
-  onInsightsGenerated?: (insights: EntryInsights) => void;
+  onInsightsGenerated?: (insights: EntryInsight) => void;
   className?: string;
 }
 
@@ -30,7 +30,7 @@ export function InsightsRequestButton({
   }, [hasExistingInsights]);
 
   // Fetch insights (GET request)
-  const fetchInsights = useCallback(async (): Promise<EntryInsights | null> => {
+  const fetchInsights = useCallback(async (): Promise<EntryInsight | null> => {
     try {
       const response = await fetch(`/api/entries/${entryId}/insights`, {
         method: "GET",
@@ -63,7 +63,7 @@ export function InsightsRequestButton({
     setIsPolling(true);
     setPollAttempts(0);
 
-    const poll = async (): Promise<EntryInsights | null> => {
+    const poll = async (): Promise<EntryInsight | null> => {
       attempts++;
       setPollAttempts(attempts);
 

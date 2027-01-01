@@ -13,6 +13,8 @@ export interface DisplayPreferences {
 }
 
 export interface UserSettings {
+  /** Sent by the settings service. */
+  editor_font_size?: number;
   id?: string;
   userId?: string;
   theme: "light" | "dark" | "system";

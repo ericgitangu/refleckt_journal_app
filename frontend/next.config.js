@@ -31,12 +31,6 @@ const nextConfig = {
   // New in Next.js 14
   reactProductionProfiling: true,
 
-  // Temporarily ignore TypeScript errors during build
-  typescript: {
-    // Allow build to proceed despite TypeScript errors
-    ignoreBuildErrors: true,
-  },
-
   // Keep *.vercel.app aliases and previews out of search results; only the
   // canonical domain should be indexed.
   async headers() {

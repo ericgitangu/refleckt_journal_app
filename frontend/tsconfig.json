@@ -50,9 +50,8 @@
     "types/**/*.d.ts"
   ],
   "exclude": [
-    "node_modules"
-  ],
-  "files": [
-    "types/global.d.ts"
+    "node_modules",
+    "cypress",
+    "cypress.config.ts"
   ]
 }

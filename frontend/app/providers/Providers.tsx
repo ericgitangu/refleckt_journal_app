@@ -5,7 +5,7 @@ import { ThemeProvider } from "next-themes";
 import { Provider as JotaiProvider } from "jotai";
 import { SWRConfig } from "swr";
 import { SessionProvider } from "next-auth/react";
-import { TrpcProvider } from "@/app/providers/TrpcProvider";
+import { QueryProvider } from "@/app/providers/QueryProvider";
 import { AuthProvider } from "@/lib/auth/auth-context";
 import { OfflineProvider } from "@/lib/offline/offline-context";
 import { SettingsProvider } from "@/context/SettingsContext";
@@ -34,7 +34,7 @@ export function Providers({ children }: ProvidersProps) {
           }}
         >
           <SessionProvider>
-            <TrpcProvider>
+            <QueryProvider>
               <AuthProvider>
                 <OfflineProvider>
                   <SettingsProvider>
@@ -50,7 +50,7 @@ export function Providers({ children }: ProvidersProps) {
                   </SettingsProvider>
                 </OfflineProvider>
               </AuthProvider>
-            </TrpcProvider>
+            </QueryProvider>
           </SessionProvider>
         </SWRConfig>
       </JotaiProvider>

@@ -14,6 +14,7 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Trophy,
 } from "lucide-react";
 import {
   LineChart,
@@ -64,6 +65,7 @@ const SERVICE_ICONS: Record<ServiceType, React.ComponentType<{ className?: strin
   "analytics-service": BarChart3,
   "ai-service": Brain,
   "prompts-service": MessageSquare,
+  "gamification-service": Trophy,
   authorizer: Zap,
   "api-gateway": Activity,
   dynamodb: Database,
