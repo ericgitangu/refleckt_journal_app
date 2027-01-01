@@ -73,7 +73,7 @@ export default function PromptsPage() {
   }, [fetchPrompts]);
 
   // Handle using a prompt
-  const handleUsePrompt = (prompt: Prompt) => {
+  const handleUsePrompt = (prompt: Pick<Prompt, "text" | "category">) => {
     router.push(`/journal/new?prompt=${encodeURIComponent(prompt.text)}`);
   };
 

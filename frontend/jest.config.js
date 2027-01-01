@@ -10,6 +10,7 @@ const customJestConfig = {
   setupFilesAfterEnv: ["<rootDir>/tests/setup.ts"],
   testEnvironment: "jsdom",
   moduleNameMapper: {
+    "^@/app/(.*)$": "<rootDir>/app/$1",
     "^@/components/(.*)$": "<rootDir>/components/$1",
     "^@/pages/(.*)$": "<rootDir>/pages/$1",
     "^@/hooks/(.*)$": "<rootDir>/hooks/$1",

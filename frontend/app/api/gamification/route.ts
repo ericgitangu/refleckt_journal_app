@@ -34,28 +34,9 @@ export async function GET() {
 
     const userId = session.user.id || session.user.email || "";
 
-    // First try to get stats from backend gamification service
-    try {
-      const response = await axios.get(`${API_URL}/gamification/stats`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        timeout: 10000,
-      });
-      const data = response.data;
-      // If backend has valid data with points, use it
-      if (data && data.points_balance > 0) {
-        return NextResponse.json(data);
-      }
-    } catch (backendError) {
-      console.warn(
-        "Backend gamification API unavailable, calculating from entries:",
-        backendError instanceof Error ? backendError.message : "Unknown error"
-      );
-    }
-
-    // Backend unavailable or empty - calculate stats from actual entries
+    // Worked out from the entries themselves. The Rust service records rewards
+    // too, but under its own rules and without older entries, so its records are
+    // not shown until the two rule sets match and history is backfilled.
     try {
       const response = await axios.get(`${API_URL}/entries`, {
         headers: {

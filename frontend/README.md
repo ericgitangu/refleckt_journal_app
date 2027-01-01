@@ -48,7 +48,7 @@ Reflekt is a personal journaling application that helps users capture their thou
 - **Language**: [TypeScript](https://www.typescriptlang.org/)
 - **Styling**: [Tailwind CSS](https://tailwindcss.com/) with [shadcn/ui](https://ui.shadcn.com/)
 - **State Management**: [Jotai](https://jotai.org/) and [SWR](https://swr.vercel.app/)
-- **Backend Communication**: [tRPC](https://trpc.io/) and [Apollo Client](https://www.apollographql.com/docs/react/)
+- **Backend Communication**: Next.js API routes that call the API Gateway
 - **Authentication**: [NextAuth.js](https://next-auth.js.org/)
 - **Testing**: Jest, Cypress
 - **Fonts**: Montserrat, Inter
@@ -91,7 +91,7 @@ Visit [http://localhost:3000](http://localhost:3000) to see the application.
 ```
 frontend/
 ├── app/              # Next.js App Router
-│   ├── api/          # API routes including tRPC and auth
+│   ├── api/          # API routes, including auth
 │   ├── journal/      # Journal entry pages
 │   ├── providers/    # React context providers
 │   ├── globals.css   # Global styles

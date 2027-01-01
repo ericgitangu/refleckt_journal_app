@@ -91,7 +91,7 @@ export default function NewJournalEntryPage() {
     }
   };
 
-  const handleUsePrompt = (prompt: Prompt) => {
+  const handleUsePrompt = (prompt: Pick<Prompt, "text" | "category">) => {
     // Insert the prompt at the beginning of the content
     setContent(prompt.text + "\n\n" + content);
     // Add the category as a tag if it doesn't exist

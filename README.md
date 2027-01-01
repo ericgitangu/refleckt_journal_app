@@ -164,6 +164,7 @@ docs/        Setup and API notes
 ## Known limitations
 
 - Some screens fall back to built-in sample content when the API is unreachable, and the AI Insights overview page (`/ai-insights`) still shows sample data. Insights on individual entries are real.
+- The Rewards page works its figures out from your entries. The gamification service records rewards too, but its rules differ, so its records are not shown yet.
 - Nothing sells or assigns the paid generation tiers yet.
 - AI analysis of saved entries has no daily cap.
 - The database initialisation function still runs on Node.js 18.

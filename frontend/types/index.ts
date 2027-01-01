@@ -21,9 +21,6 @@ export type { UserSettings as SettingsConfig } from './settings';
 // Toast notifications
 export * from './toast';
 
-// General types
-export * from './global';
-
 // Status monitoring types
 export * from './status';
 

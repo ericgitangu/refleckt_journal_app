@@ -4,7 +4,8 @@ use aws_lambda_events::apigw::{ApiGatewayProxyRequest, ApiGatewayProxyResponse};
 use aws_sdk_dynamodb::types::AttributeValue;
 use deletion::delete_entry_and_insights;
 use journal_common::{
-    base64, chrono, error_response, extract_tenant_context, get_dynamo_client,
+    base64, chrono, error_response, extract_tenant_context, gamification::{entry_created_detail, EntryEvent},
+    get_dynamo_client,
     json_response, lambda_runtime::{run, service_fn, Error, LambdaEvent},
     publish_event, serde_json, uuid::Uuid, JournalError,
 };
@@ -193,13 +194,17 @@ async fn create_entry(
             };
             
             // Publish event for processing
-            let event_detail = serde_json::json!({
-                "entry_id": entry_id,
-                "tenant_id": claims.tenant_id,
-                "user_id": claims.sub,
-                "title": entry.title,
-                "content": entry.content,
-            });
+            let event_detail = entry_created_detail(
+                &EntryEvent {
+                    entry_id: entry_id.clone(),
+                    user_id: claims.sub.clone(),
+                    tenant_id: claims.tenant_id.clone(),
+                    word_count: i64::from(word_count),
+                    created_at: entry.created_at.clone(),
+                },
+                &entry.title,
+                &entry.content,
+            );
             
             if let Err(e) = publish_event("EntryCreated", event_detail).await {
                 tracing::warn!("Failed to publish event: {}", e);

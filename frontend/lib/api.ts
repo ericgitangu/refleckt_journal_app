@@ -1,4 +1,3 @@
-import { getSession } from "next-auth/react";
 import axios, { AxiosRequestConfig, AxiosError, AxiosResponse } from "axios";
 import {
   HealthCheckResponse,
@@ -35,26 +34,6 @@ const apiClient = axios.create({
     "Content-Type": "application/json",
   },
 });
-
-/**
- * Helper function to create authenticated request headers
- */
-async function createAuthHeaders(): Promise<Record<string, string>> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-
-  try {
-    const session = await getSession();
-    if (session?.user?.accessToken) {
-      headers["Authorization"] = `Bearer ${session.user.accessToken}`;
-    }
-  } catch (error) {
-    console.error("Error setting auth header:", error);
-  }
-
-  return headers;
-}
 
 /**
  * Handle API error responses
@@ -231,15 +210,12 @@ export async function fetchApiWithMapping<T>(
     : undefined;
   
   try {
-    // Get authentication headers
-    const authHeaders = await createAuthHeaders();
-
     // Prepare request config
     const config: AxiosRequestConfig = {
       method,
       url: endpoint,
       headers: {
-        ...authHeaders,
+        "Content-Type": "application/json",
         ...customHeaders,
       },
       data: convertedBody,

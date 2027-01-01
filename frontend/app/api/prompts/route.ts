@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { apiRequest, handleApiError } from "@/lib/api-utils";
 import { shouldUseMockData } from "@/lib/mock-utils";
 import { getBackendToken } from "@/lib/auth/backend-token";
+import { getAuthSession } from "@/lib/auth-utils";
 import axios from "axios";
 import { safeError } from "@/lib/safe-error";
 

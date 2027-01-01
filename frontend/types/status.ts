@@ -62,6 +62,7 @@ export interface ServiceHealth {
 
 /** Service-specific metadata */
 export interface ServiceMetadata {
+  lastResponseCode?: number;
   functionName?: string;
   memorySize?: number;
   timeout?: number;

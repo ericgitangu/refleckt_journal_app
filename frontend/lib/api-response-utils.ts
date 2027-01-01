@@ -1,4 +1,4 @@
-import { AxiosError, AxiosResponse } from "@/types/api";
+import type { AxiosError, AxiosResponse } from "axios";
 import { toast } from "@/hooks/use-toast";
 
 /**
@@ -33,7 +33,7 @@ export function handleApiResponse<T>(
 
       if (error instanceof Error) {
         if ("isAxiosError" in error && error.isAxiosError) {
-          const axiosError = error as unknown as AxiosError;
+          const axiosError = error as unknown as AxiosError<{ error?: string }>;
           message =
             axiosError.response?.data?.error ||
             axiosError.message ||
@@ -61,7 +61,7 @@ export function handleApiResponse<T>(
 export function formatApiError(error: unknown): string {
   if (error instanceof Error) {
     if ("isAxiosError" in error && error.isAxiosError) {
-      const axiosError = error as unknown as AxiosError;
+      const axiosError = error as unknown as AxiosError<{ error?: string }>;
       return (
         axiosError.response?.data?.error ||
         axiosError.message ||

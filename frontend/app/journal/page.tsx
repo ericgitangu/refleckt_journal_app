@@ -7,7 +7,6 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Icons } from "@/components/icons";
-import { trpc } from "@/app/hooks/useTRPC";
 import { ClientOnly } from "@/components/ClientOnly";
 import { TagBadge, MoodBadge } from "@/components/ui/tag-badge";
 import { formatCardDate, formatRelativeDate } from "@/lib/date-utils";
@@ -73,15 +72,6 @@ function JournalContent() {
   const [currentPage, setCurrentPage] = useState(1);
   const [entriesPerPage, setEntriesPerPage] = useState(DEFAULT_ENTRIES_PER_PAGE);
 
-  // tRPC query for fallback mock data (only used if REST API fails)
-  const {
-    data: trpcFallbackData,
-    refetch: refetchTrpc,
-  } = trpc.getJournalEntries.useQuery(undefined, {
-    enabled: false, // Don't auto-fetch, only manual fallback
-    retry: false,
-  });
-
   // Primary fetch function - REST API
   const fetchEntries = useCallback(async (showRefreshing = false) => {
     if (showRefreshing) setRefreshing(true);
@@ -96,25 +86,14 @@ function JournalContent() {
       setEntries(items);
       setError(null);
     } catch (err) {
-      console.error("Error fetching from REST API, falling back to tRPC mock data:", err);
-      // Fallback to tRPC mock data
-      try {
-        const result = await refetchTrpc();
-        if (result.data) {
-          const items = Array.isArray(result.data) ? result.data : (result.data.items || []);
-          setEntries(items);
-          setError(null);
-        } else {
-          setError("Failed to load journal entries");
-        }
-      } catch {
-        setError("Failed to load journal entries");
-      }
+      // A journal only ever shows what its owner wrote, so there is no fallback data.
+      console.error("Error fetching journal entries:", err);
+      setError("Failed to load journal entries");
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [refetchTrpc]);
+  }, []);
 
   // Initial load - fetch from REST API
   useEffect(() => {

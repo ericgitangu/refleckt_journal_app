@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/hooks/use-toast";
 import { useSettings } from "@/context/SettingsContext";
-import type { EntryInsights } from "@/types/insights";
+import type { EntryInsight } from "@/types/insights";
 
 export default function EntryPage() {
   const { id } = useParams();
@@ -30,10 +30,10 @@ export default function EntryPage() {
   );
 
   // State for locally generated insights
-  const [localInsights, setLocalInsights] = useState<EntryInsights | null>(null);
+  const [localInsights, setLocalInsights] = useState<EntryInsight | null>(null);
 
   // Callback when insights are generated
-  const handleInsightsGenerated = useCallback((newInsights: EntryInsights) => {
+  const handleInsightsGenerated = useCallback((newInsights: EntryInsight) => {
     setLocalInsights(newInsights);
     refetchInsights(); // Refresh from server
   }, [refetchInsights]);

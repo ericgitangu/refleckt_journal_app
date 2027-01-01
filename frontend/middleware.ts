@@ -40,7 +40,7 @@ const staticAssets = [
 ];
 
 // API routes that need special handling
-const apiRoutes = ["/api/auth", "/api/trpc"];
+const apiRoutes = ["/api/auth"];
 
 // AWS X-Ray headers
 const AWS_HEADERS = [

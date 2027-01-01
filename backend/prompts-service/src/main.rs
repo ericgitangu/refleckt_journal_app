@@ -513,9 +513,9 @@ async fn get_random_prompt(client: aws_sdk_dynamodb::Client) -> Result<Response<
 
                 // Get a random index
                 use rand::{SeedableRng, Rng, rngs::StdRng};
-                let seed = chrono::Utc::now().timestamp_nanos() as u64;
+                let seed = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default() as u64;
                 let mut rng = StdRng::seed_from_u64(seed);
-                let index = rng.gen_range(0..items.len());
+                let index = rng.random_range(0..items.len());
                 
                 let item = &items[index];
                 let prompt = item_to_prompt(item.clone())?;
