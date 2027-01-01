@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 
 /// Gamification statistics for a user
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct GamificationStats {
     pub user_id: String,
     pub tenant_id: String,
@@ -24,7 +23,6 @@ pub struct GamificationStats {
 
 /// An achievement that can be unlocked
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Achievement {
     pub id: String,
     pub name: String,
@@ -40,7 +38,6 @@ pub struct Achievement {
 
 /// A point transaction record
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct PointTransaction {
     pub id: String,
     pub user_id: String,
@@ -54,13 +51,26 @@ pub struct PointTransaction {
 
 /// Entry event from EventBridge
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct EntryEvent {
     pub entry_id: String,
     pub user_id: String,
     pub tenant_id: String,
     pub word_count: i64,
     pub created_at: String,
+}
+
+/// Detail of the `EntryCreated` event. The entry service builds it here so it
+/// cannot drift from what the consumers read.
+pub fn entry_created_detail(entry: &EntryEvent, title: &str, content: &str) -> serde_json::Value {
+    serde_json::json!({
+        "entry_id": entry.entry_id,
+        "tenant_id": entry.tenant_id,
+        "user_id": entry.user_id,
+        "word_count": entry.word_count,
+        "created_at": entry.created_at,
+        "title": title,
+        "content": content,
+    })
 }
 
 // Points constants

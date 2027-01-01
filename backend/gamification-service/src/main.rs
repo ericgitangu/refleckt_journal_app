@@ -231,18 +231,65 @@ async fn process_entry_created(
 
     let client = get_dynamo_client().await;
     let table = env::var("GAMIFICATION_TABLE").unwrap_or_else(|_| "GamificationTable".to_string());
-    let now = chrono::Utc::now();
 
     // Get or create stats
     let mut stats = get_or_create_stats(&client, &table, &entry.user_id, &entry.tenant_id).await?;
 
+    let written_at = written_at(&entry.created_at);
+    let points_earned = apply_entry(&mut stats, entry.word_count, written_at);
+
+    // Save updated stats
+    save_stats(&client, &table, &stats).await?;
+
+    // Record transaction
+    record_transaction(
+        &client,
+        &table,
+        &entry.user_id,
+        &entry.tenant_id,
+        "entry_created",
+        points_earned,
+        format!("Created entry with {} words", entry.word_count),
+        written_at,
+    )
+    .await?;
+
+    tracing::info!(
+        "Awarded {} points to user {} for entry creation",
+        points_earned,
+        entry.user_id
+    );
+
+    Ok(json_response(
+        200,
+        &serde_json::json!({"status": "success", "points_awarded": points_earned}),
+    ))
+}
+
+/// When the entry was written. Days and streaks follow this rather than the
+/// time the event arrives, so a late or replayed event lands on the right day.
+fn written_at(created_at: &str) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::parse_from_rfc3339(created_at)
+        .map(|at| at.with_timezone(&chrono::Utc))
+        .unwrap_or_else(|e| {
+            tracing::warn!("Unreadable entry time, using now: {}", e);
+            chrono::Utc::now()
+        })
+}
+
+/// Adds one entry to a user's stats and returns the points it earned.
+fn apply_entry(
+    stats: &mut GamificationStats,
+    word_count: i64,
+    written_at: chrono::DateTime<chrono::Utc>,
+) -> i64 {
     // Calculate points to award
     let mut points_earned = POINTS_ENTRY_CREATED;
-    let word_bonus = calculate_word_bonus(entry.word_count);
+    let word_bonus = calculate_word_bonus(word_count);
     points_earned += word_bonus;
 
     // Check if first entry of day
-    let today = now.format("%Y-%m-%d").to_string();
+    let today = written_at.format("%Y-%m-%d").to_string();
     let is_first_today = stats
         .last_entry_date
         .as_ref()
@@ -255,7 +302,7 @@ async fn process_entry_created(
 
     // Update streak
     if let Some(last_date) = &stats.last_entry_date {
-        let yesterday = (now - chrono::Duration::days(1))
+        let yesterday = (written_at - chrono::Duration::days(1))
             .format("%Y-%m-%d")
             .to_string();
         if last_date == &yesterday {
@@ -279,7 +326,7 @@ async fn process_entry_created(
     stats.points_balance += points_earned;
     stats.lifetime_points += points_earned;
     stats.total_entries += 1;
-    stats.total_words += entry.word_count;
+    stats.total_words += word_count;
     stats.last_entry_date = Some(today);
 
     if stats.current_streak > stats.longest_streak {
@@ -289,36 +336,12 @@ async fn process_entry_created(
     let (level, title) = get_level_from_points(stats.lifetime_points);
     stats.level = level;
     stats.level_title = title.to_string();
-    stats.updated_at = now.to_rfc3339();
+    stats.updated_at = chrono::Utc::now().to_rfc3339();
 
     // Check and update achievements
-    update_achievements(&mut stats);
+    update_achievements(stats);
 
-    // Save updated stats
-    save_stats(&client, &table, &stats).await?;
-
-    // Record transaction
-    record_transaction(
-        &client,
-        &table,
-        &entry.user_id,
-        &entry.tenant_id,
-        "entry_created",
-        points_earned,
-        format!("Created entry with {} words", entry.word_count),
-    )
-    .await?;
-
-    tracing::info!(
-        "Awarded {} points to user {} for entry creation",
-        points_earned,
-        entry.user_id
-    );
-
-    Ok(json_response(
-        200,
-        &serde_json::json!({"status": "success", "points_awarded": points_earned}),
-    ))
+    points_earned
 }
 
 /// Process EntryUpdated event
@@ -396,6 +419,7 @@ async fn process_ai_insight(
         "ai_insight",
         POINTS_AI_INSIGHTS,
         "Requested AI insight".to_string(),
+        chrono::Utc::now(),
     )
     .await?;
 
@@ -456,6 +480,7 @@ async fn process_prompt_used(
         "prompt_used",
         POINTS_PROMPT_USED,
         "Used writing prompt".to_string(),
+        chrono::Utc::now(),
     )
     .await?;
 
@@ -578,8 +603,8 @@ async fn record_transaction(
     action: &str,
     points: i64,
     description: String,
+    at: chrono::DateTime<chrono::Utc>,
 ) -> Result<(), Error> {
-    let now = chrono::Utc::now();
     let txn_id = uuid::Uuid::new_v4().to_string();
 
     client
@@ -588,14 +613,14 @@ async fn record_transaction(
         .item("pk", AttributeValue::S(format!("USER#{}", user_id)))
         .item(
             "sk",
-            AttributeValue::S(format!("TXN#{}", now.to_rfc3339())),
+            AttributeValue::S(format!("TXN#{}", at.to_rfc3339())),
         )
         .item("txn_id", AttributeValue::S(txn_id))
         .item("tenant_id", AttributeValue::S(tenant_id.to_string()))
         .item("action", AttributeValue::S(action.to_string()))
         .item("points", AttributeValue::N(points.to_string()))
         .item("description", AttributeValue::S(description))
-        .item("created_at", AttributeValue::S(now.to_rfc3339()))
+        .item("created_at", AttributeValue::S(at.to_rfc3339()))
         .send()
         .await
         .map_err(|e| {
@@ -718,5 +743,70 @@ fn update_achievements(stats: &mut GamificationStats) {
             stats.lifetime_points += achievement.points as i64;
             tracing::info!("Achievement unlocked: {}", achievement.id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{apply_entry, written_at};
+    use journal_common::gamification::{
+        entry_created_detail, EntryEvent, GamificationStats, PointTransaction,
+    };
+    use journal_common::serde_json;
+
+    fn published_detail() -> serde_json::Value {
+        let entry = EntryEvent {
+            entry_id: "entry-1".into(),
+            user_id: "user-1".into(),
+            tenant_id: "default".into(),
+            word_count: 120,
+            created_at: "2027-01-01T10:00:00+00:00".into(),
+        };
+        entry_created_detail(&entry, "A title", "Some words")
+    }
+
+    #[test]
+    fn rewards_can_read_what_the_entry_service_publishes() {
+        let read: EntryEvent = serde_json::from_value(published_detail()).expect("rewards parse");
+        assert_eq!(read.entry_id, "entry-1");
+        assert_eq!(read.word_count, 120);
+    }
+
+    #[test]
+    fn the_event_keeps_the_fields_ai_analysis_reads() {
+        let detail = published_detail();
+        for field in ["entry_id", "tenant_id", "user_id", "title", "content"] {
+            assert!(detail[field].is_string(), "missing {field}");
+        }
+    }
+
+    #[test]
+    fn streaks_and_totals_follow_when_entries_were_written() {
+        let mut stats = GamificationStats::default();
+        for day in ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-03", "2026-12-07"] {
+            apply_entry(&mut stats, 120, written_at(&format!("{day}T09:00:00+00:00")));
+        }
+        assert_eq!(stats.total_entries, 5);
+        assert_eq!(stats.longest_streak, 3);
+        assert_eq!(stats.current_streak, 1);
+        assert_eq!(stats.last_entry_date.as_deref(), Some("2026-12-07"));
+    }
+
+    #[test]
+    fn replies_use_the_field_names_the_web_app_reads() {
+        let stats = serde_json::to_value(GamificationStats::default()).unwrap();
+        assert!(stats["points_balance"].is_number(), "{stats}");
+        let transaction = serde_json::to_value(PointTransaction {
+            id: "t".into(),
+            user_id: "user-1".into(),
+            tenant_id: "default".into(),
+            action: "entry_created".into(),
+            points: 10,
+            description: "d".into(),
+            created_at: "2027-01-01T10:00:00+00:00".into(),
+            metadata: None,
+        })
+        .unwrap();
+        assert!(transaction["created_at"].is_string(), "{transaction}");
     }
 }

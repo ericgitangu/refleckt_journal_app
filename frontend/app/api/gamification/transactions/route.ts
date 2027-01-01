@@ -99,28 +99,9 @@ export async function GET(req: Request) {
       );
     }
 
-    // Try backend first
-    try {
-      const response = await axios.get(`${API_URL}/gamification/transactions?limit=${limit}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        timeout: 10000,
-      });
-
-      // If backend returns transactions, use them
-      if (response.data && Array.isArray(response.data) && response.data.length > 0) {
-        return NextResponse.json(response.data);
-      }
-    } catch (backendError) {
-      console.warn(
-        "Backend transactions API unavailable:",
-        backendError instanceof Error ? backendError.message : "Unknown error"
-      );
-    }
-
-    // Fallback: Generate transactions from actual entries
+    // Worked out from the entries themselves. The Rust service records rewards
+    // too, but under its own rules and without older entries, so its records are
+    // not shown until the two rule sets match and history is backfilled.
     try {
       const entriesResponse = await axios.get(`${API_URL}/entries`, {
         headers: {

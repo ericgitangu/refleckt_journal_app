@@ -50,28 +50,9 @@ export async function GET() {
       );
     }
 
-    // First try backend achievements
-    try {
-      const response = await axios.get(`${API_URL}/gamification/achievements`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        timeout: 10000,
-      });
-      const data = response.data;
-      // If backend has achievements with any unlocked, use them
-      if (data && Array.isArray(data) && data.some((a: { unlocked?: boolean }) => a.unlocked)) {
-        return NextResponse.json(data);
-      }
-    } catch (backendError) {
-      console.warn(
-        "Backend achievements API unavailable, calculating from entries:",
-        backendError instanceof Error ? backendError.message : "Unknown error"
-      );
-    }
-
-    // Backend unavailable or empty - calculate achievements from actual entries
+    // Worked out from the entries themselves. The Rust service records rewards
+    // too, but under its own rules and without older entries, so its records are
+    // not shown until the two rule sets match and history is backfilled.
     try {
       const response = await axios.get(`${API_URL}/entries`, {
         headers: {
