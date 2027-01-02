@@ -300,6 +300,14 @@ Resources:
       Handler: bootstrap
       MemorySize: 1024
       Timeout: 60
+      # Async (EventBridge) invocations that still fail after Lambda's retries
+      # are captured in a dead-letter queue instead of being dropped.
+      EventInvokeConfig:
+        MaximumRetryAttempts: 2
+        DestinationConfig:
+          OnFailure:
+            Type: SQS
+            Destination: !GetAtt AiProcessingDlq.Arn
       Environment:
         Variables:
           AI_PROVIDER: anthropic
@@ -315,6 +323,8 @@ Resources:
               Action:
                 - events:PutEvents
               Resource: !GetAtt JournalEventBus.Arn
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt AiProcessingDlq.QueueName
       Events:
         ProcessEntryEvent:
           Type: CloudWatchEvent
@@ -565,12 +575,25 @@ Resources:
             Path: /prompts/{id}
             Method: DELETE
 
+  # Dead-letter queue for AiProcessingFunction. Async invocations (driven by
+  # EventBridge) that still fail after the function's async retries land here so
+  # a failed AI enrichment can be inspected and replayed, never silently lost.
+  AiProcessingDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub reflekt-ai-processing-dlq-${Stage}
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
   # DynamoDB Tables
   EntriesTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: !Sub reflekt-entries-${Stage}
       BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: true
       AttributeDefinitions:
         - AttributeName: id
           AttributeType: S
@@ -605,9 +628,12 @@ Resources:
 
   CategoriesTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: !Sub reflekt-categories-${Stage}
       BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: true
       AttributeDefinitions:
         - AttributeName: id
           AttributeType: S
@@ -632,9 +658,12 @@ Resources:
 
   InsightsTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: !Sub reflekt-insights-${Stage}
       BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: true
       AttributeDefinitions:
         - AttributeName: entry_id
           AttributeType: S
@@ -659,9 +688,12 @@ Resources:
 
   SettingsTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: !Sub reflekt-settings-${Stage}
       BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: true
       AttributeDefinitions:
         - AttributeName: tenant_id
           AttributeType: S
@@ -675,9 +707,12 @@ Resources:
 
   PromptsTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: !Sub reflekt-prompts-${Stage}
       BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: true
       AttributeDefinitions:
         - AttributeName: id
           AttributeType: S
@@ -716,9 +751,12 @@ Resources:
 
   GamificationTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: !Sub reflekt-gamification-${Stage}
       BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: true
       AttributeDefinitions:
         - AttributeName: pk
           AttributeType: S
